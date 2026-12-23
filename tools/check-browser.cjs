@@ -24,6 +24,7 @@ const state = page => page.evaluate(() => {
   const seen = e => e.getClientRects().length;
   for (const e of document.querySelectorAll('#menu button,.lane,#words,#road div,.top b,h1')) if (seen(e) && (e.scrollHeight > e.clientHeight + 3 || e.scrollWidth > e.clientWidth + 2)) bad.push(`${t}: clipped "${e.textContent.trim().slice(0, 45)}"`);
   const art = document.querySelector('#race:not([hidden]) canvas,#scene:not([hidden]) canvas').getBoundingClientRect(); const cv = [...document.querySelectorAll('canvas')].find(seen), sx = art.width / cv.width, sy = art.height / cv.height; if (Math.abs(sx / sy - 1) > .06) bad.push(`${t}: picture stretched ${sx.toFixed(2)} by ${sy.toFixed(2)}`);
+  const wide = document.createRange(); wide.selectNodeContents(document.getElementById('title')); if (wide.getBoundingClientRect().right > innerWidth - 4) bad.push(`${t}: title runs off the screen`);
   if (art.height < 90) bad.push(`${t}: picture only ${Math.round(art.height)} high`);
   return { t, bad, text: document.getElementById('text').textContent, sel: [...document.querySelectorAll('#menu button')].findIndex(b => b.classList.contains('sel')),
     items: [...document.querySelectorAll('#menu button')].map((b, i) => ({ i, off: b.disabled, label: b.querySelector('b').textContent, all: b.textContent })) };
@@ -61,11 +62,19 @@ async function without3D(browser) {
 }
 async function oneSwitch(browser) {
   const page = await open(browser, 'one-switch', [1280, 720], false, { scan: { mode: 'auto', interval: 1000 } });
-  await page.waitForTimeout(1200); const a = (await state(page)).sel; await page.waitForTimeout(1000); const b = (await state(page)).sel;
-  ok(a === 0 && b === 1, `one-switch: highlight went ${a} then ${b}`);
+  const at = () => document.querySelectorAll('#menu button.sel').length && [...document.querySelectorAll('#menu button')].findIndex(b => b.classList.contains('sel')) + 1;
+  const a = await (await page.waitForFunction(at)).jsonValue() - 1, t0 = Date.now(); const b = await (await page.waitForFunction(was => { const i = [...document.querySelectorAll('#menu button')].findIndex(b => b.classList.contains('sel')); return i !== was && i + 1; }, a)).jsonValue() - 1;
+  ok(b === a + 1 && Date.now() - t0 < 2500, `one-switch: highlight went ${a} then ${b}`);
   await page.keyboard.press('Space', { delay: 30 }); await page.waitForTimeout(1500); ok((await state(page)).sel === b, 'one-switch: Space did not pause'); await page.shot('paused');
   await page.keyboard.press('Space', { delay: 30 }); await page.waitForTimeout(1300); ok((await state(page)).sel !== b, 'one-switch: Space did not resume');
   await page.context().close();
+}
+// Someone playing by touch is told to tap, until they press a switch.
+async function byTouch(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }), page = await ctx.newPage(); page.on('pageerror', e => failures.add(`touch: ${e.message}`));
+  await page.goto(URL); await page.waitForSelector('#menu button'); const help = () => page.textContent('#help'); ok(await help() === 'Tap what you want.', `touch: the help line says "${await help()}"`);
+  await page.locator('#menu [data-id=how]').tap(); await page.waitForTimeout(150); ok(/^Tap what you want\./.test(await page.textContent('#text')), 'touch: the lesson does not say to tap'); if (shots) await page.screenshot({ path: path.join(shots, 'touch-lesson.png') });
+  await page.keyboard.press('Space', { delay: 5 }); ok(/^Space: next/.test(await help()) && /^Space moves/.test(await page.textContent('#text')), 'touch: the words did not change for a switch'); await ctx.close();
 }
 async function motion(browser) {
   const page = await open(browser, 'motion', [1280, 720], true);
@@ -80,8 +89,8 @@ async function motion(browser) {
   // Leaving mid-turn and coming back must keep the turn that was chosen.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('scree-run')).race.leg); ok(saved === 1, `motion: saved leg ${saved}`);
   await page.reload(); await go(/Carry on/); ok(/Back in the race/.test((await settled(page)).text), 'motion: did not come back to the race');
-  await go(/Floor/); await page.waitForFunction(() => /Here it comes/.test(document.getElementById('text').textContent)); await page.waitForTimeout(430); await page.shot('pounce'); // Whoever is marked loudest must be the one it grabs.
-  const marked = await page.evaluate(() => document.querySelector('.lane.loud b').textContent);
+  await go(/Floor/); const marked = await (await page.waitForFunction(() => /Here it comes/.test(document.getElementById('text').textContent) && document.querySelector('.lane.loud b').textContent)).jsonValue(); // read at once, before the next turn starts
+  await page.waitForTimeout(430); await page.shot('pounce'); // Whoever is marked loudest must be the one it grabs.
   await page.waitForFunction(() => /grabbed/.test(document.getElementById('text').textContent)); const news = await page.textContent('#text');
   ok(new RegExp(`grabbed (the )?${marked}!`, 'i').test(news), `motion: ${marked} was marked loudest, but: ${news}`); await page.waitForTimeout(400); await page.shot('drag');
   await go(/More/); await go(/Hear the race/); await page.shot('hear'); await go(/Know your/); const s = await settled(page); s.bad.forEach(b => failures.add(`motion: ${b}`)); await page.shot('who');
@@ -97,7 +106,7 @@ async function motion(browser) {
   const server = spawn(process.execPath, [path.join(__dirname, 'serve.cjs'), PORT], { stdio: 'ignore' }); let browser;
   try {
     await new Promise(r => setTimeout(r, 500)); browser = await chromium.launch({ args: GPU }).catch(() => chromium.launch({ channel: 'chrome', args: GPU })); // installed Chrome, hidden, with a throwaway profile
-    const jobs = [season(browser, 'kind', [1280, 720], 'Wild', false, /Keep driving/), season(browser, 'greedy', [1024, 640], 'Gentle', true, /Take the King's chair|Go home/), season(browser, 'phone', [390, 844], 'Gentle', false, /Go home/), season(browser, 'large', [1920, 1080], 'Gentle', false, /Take the King's chair/), oneSwitch(browser), motion(browser), without3D(browser)];
+    const jobs = [season(browser, 'kind', [1280, 720], 'Wild', false, /Keep driving/), season(browser, 'greedy', [1024, 640], 'Gentle', true, /Take the King's chair|Go home/), season(browser, 'phone', [390, 844], 'Gentle', false, /Go home/), season(browser, 'large', [1920, 1080], 'Gentle', false, /Take the King's chair/), oneSwitch(browser), byTouch(browser), motion(browser), without3D(browser)];
     for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') failures.add(String(r.reason.message).slice(0, 300));
   } finally { if (browser) await browser.close(); server.kill(); }
   console.log(report.join('\n')); console.log(failures.size ? `FAILED\n- ${[...failures].join('\n- ')}` : 'All browser checks passed'); process.exitCode = failures.size ? 1 : 0;

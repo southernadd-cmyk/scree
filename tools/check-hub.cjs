@@ -23,7 +23,7 @@ const server = http.createServer((q, r) => {
     page.on('pageerror', e => fails.push(e.message));
     await page.goto('http://localhost:8159/switch/'); const card = page.locator('button', { hasText: 'Scree!' }).first(); await card.waitFor({ timeout: 8000 }); await card.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await shot('card');
     const start = async () => { // opens the card, then presses Play on the hub's page about the game, if it has one
-      await card.click(); for (let i = 0; i < 40; i++) { const f = page.frames().find(f => /\/scree\//.test(f.url())); if (f) { await f.waitForSelector('#menu button'); await page.waitForTimeout(300); return f; } const play = page.locator('button:visible', { hasText: /^(Play|Start)/ }).first(); if (await play.count()) { if (i === 2) await shot('about'); if (i > 2) await play.click(); } await page.waitForTimeout(100); }
+      await card.evaluate(e => e.click()); for (let i = 0; i < 40; i++) { const f = page.frames().find(f => /\/scree\//.test(f.url())); if (f) { await f.waitForSelector('#menu button'); await page.waitForTimeout(300); return f; } const play = page.locator('button:visible', { hasText: /^(Play|Start)/ }).first(); if (await play.count()) { if (i === 2) await shot('about'); if (i > 2) await play.click(); } await page.waitForTimeout(100); }
       throw new Error('the hub did not open the game');
     };
     let f = await start(); const id = new URL(f.url()).searchParams.get('hubProfile'); ok(/^[0-9a-f]{32}$/.test(id || ''), 'no player id was passed'); await shot('title');
@@ -43,6 +43,25 @@ const server = http.createServer((q, r) => {
     for (const r of [/^More/, /^Leave/, /^Exit game/]) await tap(r);
     await page.waitForTimeout(500); ok(!page.frames().some(x => /\/scree\//.test(x.url())), 'Exit did not go back to the hub'); await shot('back');
     await page.reload(); await card.waitFor(); f = await start(); ok((await labels())[0] === 'Carry on', 'the season was not kept for this player');
+    // Players with their own switches: the words must name what they really press, and pressing it must work.
+    await Promise.all([
+      ['keys', { autoScan: false, nextKey: 'KeyF', selectKey: 'KeyJ', highlight: 'cyan' }, /^F: next\. Hold F: go back\. J: choose\.$/, /^F moves the cyan highlight\. J chooses\. Hold F/],
+      ['clicks', { autoScan: false, nextKey: 'MouseLeft', selectKey: 'MouseRight' }, /^Left click: next\. Hold left click: go back\. Right click: choose\.$/, /^Left click moves the yellow highlight\. Right click chooses/],
+      ['one key', { nextKey: 'KeyF', selectKey: 'KeyJ', autoScan: true, scanInterval: 5000 }, /^J: choose\. F: pause\.$/, /moves by itself\. When it is on what you want, press J\. F pauses it/],
+      ['no pause', { autoScan: true, scanInterval: 5000, spaceBrake: false }, /^Enter: choose\.$/, /press Enter\. There is never/],
+      ['parked', { autoScan: true, scanInterval: 5000, parking: 'auto', selectKey: 'KeyJ', nextKey: 'KeyF' }, /^Parked\. J: start the highlight moving\.$/, /^Press J to start the yellow highlight moving/],
+    ].map(async ([name, prefs, help, lesson]) => {
+      const p = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); p.on('pageerror', e => fails.push(`${name}: ${e.message}`));
+      await p.addInitScript(v => { if (!localStorage.getItem('switch-hub-v1')) localStorage.setItem('switch-hub-v1', v); }, JSON.stringify(prefs));
+      await p.goto('http://localhost:8159/switch/'); const c = p.locator('button', { hasText: 'Scree!' }).first(); await c.waitFor({ timeout: 15000 }); await c.evaluate(e => e.click());
+      let g; for (let i = 0; i < 100 && !g; i++) { g = p.frames().find(x => /\/scree\//.test(x.url())); if (!g) { const b = p.locator('button:visible', { hasText: /^(Play|Start)/ }).first(); if (await b.count()) await b.evaluate(e => e.click()); await p.waitForTimeout(100); } }
+      await g.waitForSelector('#menu button'); await p.waitForTimeout(500); const h = await g.textContent('#help'); ok(help.test(h), `${name}: the help line says "${h}"`);
+      if (name === 'keys' || name === 'clicks') {
+        const at = () => g.evaluate(() => document.querySelector('#menu .sel b')?.textContent), next = () => name === 'keys' ? p.keyboard.press('f', { delay: 20 }) : p.mouse.click(640, 300, { delay: 20 }), pick = () => name === 'keys' ? p.keyboard.press('j', { delay: 20 }) : p.mouse.click(640, 300, { button: 'right', delay: 20 });
+        for (let i = 0; i < 6 && await at() !== 'How to play'; i++) { await next(); await p.waitForTimeout(260); } ok(await at() === 'How to play', `${name}: the player's own switch did not move the highlight`); await pick();
+      } else await g.evaluate(() => document.querySelector('#menu [data-id=how]').click());
+      await p.waitForTimeout(400); const t = await g.textContent('#text'); ok(lesson.test(t), `${name}: the lesson says "${t}"`); if (shots) await p.screenshot({ path: path.join(shots, `hub-switch-${name.replace(' ', '-')}.png`) }); await p.context().close();
+    }));
   } catch (e) { fails.push(e.message.slice(0, 400)); } finally { await browser.close(); server.close(); }
   console.log(fails.length ? `FAILED\n- ${fails.join('\n- ')}` : 'All hub checks passed'); process.exitCode = fails.length ? 1 : 0;
 })();

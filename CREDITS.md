@@ -9,6 +9,6 @@
 - **3D engine** (`vendor/three`): three.js r170, MIT licence, `vendor/three/LICENSE`.
 - **Icons** (`favicon.svg` and the PNG icons): Rivet's face, Warrior 10371, made by `tools/build_icons.py` under the same non-commercial terms.
 - Places and chickens are our own, drawn in `js/art3d.mjs` and `js/art.mjs`.
-- Lettering: Lexend (SIL Open Font License, `assets/Lexend-OFL.txt`) and Toadstool (our own). Scanning, speech, saves and the hub bridge come from The Swamp Gate.
+- Lettering: Flavors by Sideshow (Font Diner) for the logo and headings, unchanged, SIL Open Font License, `assets/Flavors-OFL.txt`; Lexend for reading, SIL Open Font License, `assets/Lexend-OFL.txt`. Scanning, speech, saves and the hub bridge come from The Swamp Gate.
 
 This is a fan-made game. It is not made or endorsed by Magic Machine.

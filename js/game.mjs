@@ -4,6 +4,7 @@ import * as T from './story.mjs';
 import * as A from './art.mjs'; // the flat pictures, for computers without 3D or players who prefer them
 import { CAST } from './cast.mjs';
 import * as L from './lesson.mjs';
+import * as C from './controls.mjs';
 let D3 = null;
 
 const $ = id => document.getElementById(id);
@@ -32,24 +33,29 @@ const scan = ScanCore.createScanner({
   speak: (t, done) => speech.speak(t, done), say: t => speech.speak(t), render: paint, isHidden: () => document.hidden,
 });
 const hub = HubBridge.createBridge(window, scanPrefs, voice, {
-  onSettings() { scan.prefsChanged({ fromHub: true }); },
+  onSettings() { scan.prefsChanged({ fromHub: true }); instructions(); },
   onDisplay(d) {
     display = d; document.body.classList.toggle('contrast', !!d.highContrast); document.body.classList.toggle('large', !!d.largeText);
     if (d.highlight) $('menu').style.setProperty('--mark', { yellow: '#ffcf3f', cyan: '#5fe9ff', white: '#ffffff', pink: '#ff9ad5' }[d.highlight]);
-    redraw();
+    redraw(); instructions();
   },
 });
+// How this player plays: which switches, scanning or not, or by touch. Read afresh each time, as any of it can change.
+let touch = !hub.embedded && matchMedia('(pointer: coarse)').matches, helpAt = {}, teaching = false;
+const setup = () => ({ auto: scanPrefs.mode === 'auto', brake: scanPrefs.brake, parking: scanPrefs.parking, touch, ...C.switchNames(hub.embedded, () => localStorage.getItem('switch-hub-v1')) });
+const howTo = () => C.lessonLine(setup(), display.highlight);
+function instructions() { $('help').textContent = C.helpLine(setup(), helpAt); if (teaching) $('text').textContent = howTo(); }
+const byTouch = yes => { if (touch !== yes) { touch = yes; instructions(); } };
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') byTouch(true); }, true);
 
 function paint({ items, index, parked, braked }) {
   $('game').classList.toggle('braked', braked);
   const now = items[index];
   for (const b of $('menu').children) b.classList.toggle('sel', !!now && b.dataset.id === now.id);
   if (race && screen === 'race') { ghost = now && now.ghost != null ? now.ghost : null; redraw(); }
-  $('help').textContent = scanPrefs.mode === 'auto'
-    ? parked ? 'Parked. Enter: start the highlight moving.' : braked ? 'Paused. Space again: carry on. Enter: choose.' : 'Enter: choose. Space: pause.'
-    : 'Space: next. Hold Space: go back. Enter: choose.';
+  helpAt = { parked, braked }; instructions();
 }
-addEventListener('keydown', e => { if (e.ctrlKey || e.altKey || e.metaKey) return; if (scan.keyDown(e.code, e.repeat)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.ctrlKey || e.altKey || e.metaKey) return; if (scan.keyDown(e.code, e.repeat)) { e.preventDefault(); byTouch(false); } });
 addEventListener('keyup', e => { if (scan.keyUp(e.code)) e.preventDefault(); });
 addEventListener('blur', () => scan.clearKeys());
 document.addEventListener('visibilitychange', () => scan.visibility());
@@ -93,7 +99,7 @@ function titleShow() {
 const watch = new ResizeObserver(() => redraw()); for (const id of ['scene', 'track']) watch.observe($(id));
 
 function show(title, text, sc) {
-  screen = 'story'; scene = sc; $('game').dataset.screen = 'story'; point(null); talker(null);
+  screen = 'story'; scene = sc; teaching = false; $('game').dataset.screen = 'story'; point(null); talker(null);
   $('race').hidden = true; $('hunger').hidden = true; $('scene').hidden = false;
   $('title').textContent = title; $('text').textContent = text; $('words').classList.remove('alarm');
   const s = run && run.season;
@@ -229,7 +235,7 @@ function settings(back, keep = null) {
   };
   const row = (id, label, note, f) => ({ id, label, note, speak: `${label} ${note}`, activate: set(id, f) });
   menu([
-    row('mode', auto ? 'One switch' : 'Two switches', auto ? 'The highlight moves by itself' : 'Space moves, Enter chooses', () => { scanPrefs.mode = auto ? 'manual' : 'auto'; }),
+    row('mode', auto ? 'One switch' : 'Two switches', C.modeNote(setup()), () => { scanPrefs.mode = auto ? 'manual' : 'auto'; }),
     row('speed', `Speed: ${scanPrefs.interval / 1000} seconds`, 'For one switch', () => { scanPrefs.interval = scanPrefs.interval >= 5000 ? 1000 : scanPrefs.interval + 1000; }),
     row('voice', `Speech: ${voice.enabled ? 'on' : 'off'}`, 'Reads everything aloud', () => { voice.enabled = !voice.enabled; }),
     D3 && row('art', flatArt ? 'Flat pictures' : '3D pictures', flatArt ? 'Simple side view' : 'Flat is simpler to see', () => { flatArt = !flatArt; }),
@@ -254,7 +260,7 @@ function learn(back) {
     const wrong = id => ({ id, label: id === 'bucket' ? 'A bucket' : 'A chicken', activate: () => pick(L.SWITCHES[id]) });
     menu([wrong('bucket'), { id: 'kart', label: 'The kart', activate: startLap }, wrong('chicken')], { say: text, first });
   };
-  pick(L.SWITCHES[scanPrefs.mode === 'auto' ? 'one' : 'two']);
+  pick(howTo()); teaching = true; // kept right if the settings change
 }
 function startLap() { race = L.practiceRace(); lessonTurn(); }
 function lessonTurn(caught = null) {

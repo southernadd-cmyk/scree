@@ -9,7 +9,7 @@ Six races, one debt, eight endings. No time limits.
 - **Browser check:** `node tools/check-browser.cjs [screenshot folder]` plays four seasons with key presses at four screen sizes. It borrows Playwright and axe-core from `../switch`.
 
 ## Learning to play
-The first season offers a practice lap, and "How to play" on the title screen repeats it. `js/lesson.mjs` holds the lap and Tozz's words; it uses the real race rules.
+The first season offers a practice lap, and "How to play" on the title screen repeats it. `js/lesson.mjs` holds the lap and Tozz's words; it uses the real race rules. `js/controls.mjs` words every instruction that names a switch for the player's own setup: one or two switches, their own keys or clicks from the hub, touch, pausing and parking.
 
 ## Hub
 `hub.config.json` describes the game to the Switch Game Hub. The hub lists it once `hubs.switch` is `true` on the published site; until then it is not listed. Inside the hub the game uses the hub's switch, speech and display settings, keeps a season per player, and has an Exit button. `node tools/check-hub.cjs [hub folder]` tests that in the real hub. `node tools/build_cover.cjs` remakes the pictures for the hub card and link previews.
