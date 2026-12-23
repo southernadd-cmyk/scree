@@ -63,7 +63,7 @@ body.contrast{--bg:#000;--panel:#000;--lit:#fff;--dim:#fff;--edge:#fff}
 #menu button:only-child{grid-column:1/-1}
 @media (max-width:760px){
   header{flex-wrap:wrap;gap:4px 14px}#purse{font-size:.85em}#hunger{flex-basis:100%;font-size:.85em}
-  #road{font-size:.78em;gap:4px}#road div{padding:.4em .6em}#road small{display:none}
+  #road{font-size:.78em;gap:4px}#road div{padding:.4em .6em}#road small{display:none}#road span{display:block}
   #track{grid-template-columns:49% 1fr}.lane{font-size:.76em;padding:0 .5em}.plan{font-size:.95em;line-height:1.1}
   #game:not(.flat) #track{grid-template-columns:1fr;grid-template-rows:1fr auto;gap:4px}
   #game:not(.flat) #raceArt{order:-1}#game:not(.flat) #lanes{grid-template-columns:1fr 1fr;gap:2px}#game:not(.flat) .lane{padding:.25em .5em}

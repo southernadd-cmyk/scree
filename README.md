@@ -2,10 +2,14 @@
 Turn-based goblin racing for one or two switches. Going fast is loud, and the manticore eats the loudest.
 Six races, one debt, eight endings. No time limits.
 
+- **Play:** https://southernadd-cmyk.github.io/scree/
 - **Play locally:** `node tools/serve.cjs 8157`, then open http://localhost:8157
 - **Rules tests:** `node --test`
 - **Balance:** `node sim-season.mjs 150` plays whole seasons with twelve kinds of player. Numbers to tune are in `rules.mjs` (`TUNE`) and `season.mjs`.
 - **Browser check:** `node tools/check-browser.cjs [screenshot folder]` plays four seasons with key presses at four screen sizes. It borrows Playwright and axe-core from `../switch`.
+
+## Hub
+`hub.config.json` describes the game to the Switch Game Hub. The hub lists it once `hubs.switch` is `true` on the published site; until then it is not listed. Inside the hub the game uses the hub's switch, speech and display settings, keeps a season per player, and has an Exit button. `node tools/check-hub.cjs [hub folder]` tests that in the real hub. `node tools/build_cover.cjs` remakes the pictures for the hub card and link previews.
 
 ## Pictures
 The karts, track and places are 3D (three.js); goblins, chickens and the manticore are flat pixel sprites standing in it. `js/art3d.mjs` draws it all. `js/art.mjs` is the flat side view, used when a computer has no 3D or the player picks "Flat pictures" in Settings. `tools/build_models.py` packs the 3D models.

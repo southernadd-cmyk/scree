@@ -1,0 +1,7 @@
+{
+  "name": "scree",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scree! Turn-based goblin racing for one or two switches.",
+  "scripts": { "test": "node --test", "check": "node tools/check-browser.cjs", "check:hub": "node tools/check-hub.cjs" }
+}

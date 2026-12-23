@@ -237,7 +237,7 @@ function board(s, { plans = true, hunger = s.hunger, leg = s.leg } = {}) {
   const max = s.t.hungerMax, loud = loudest(s.cars), you = s.cars[0];
   $('hbar').replaceChildren(...Array.from({ length: max }, (_, i) => { const e = document.createElement('i'); if (i < hunger) e.className = 'on'; return e; }));
   $('htext').textContent = `${Math.min(hunger, max)} of ${max}`;
-  $('road').innerHTML = [0, 1, 2].map(i => { const k = ROADS[s.road[leg + i]]; return `<div><b>${['Now', 'Next', 'Then'][i]}: ${k ? k.name : 'the end'}</b><small>${k ? k.note : '&nbsp;'}</small></div>`; }).join('');
+  $('road').innerHTML = [0, 1, 2].map(i => { const k = ROADS[s.road[leg + i]]; return `<div><b><span>${['Now', 'Next', 'Then'][i]}: </span>${k ? k.name : 'the end'}</b><small>${k ? k.note : '&nbsp;'}</small></div>`; }).join('');
   // Same order as the track: you are at the bottom, nearest.
   $('lanes').innerHTML = [...s.cars].reverse().map(c => {
     const p = c.id !== 'you' && plans ? planText(c.id) : null, isLoud = c.id === loud.id && c.noise > 0;
