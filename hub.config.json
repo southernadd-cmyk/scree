@@ -8,5 +8,14 @@
   "image": "cover.webp",
   "standalone": true,
   "profileSaves": 1,
-  "hubs": { "switch": true, "benny": false }
+  "hubs": { "switch": true, "benny": false },
+  "achievements": [
+    {"id": "first-win", "title": "First Over the Line", "description": "Win a race."},
+    {"id": "quiet-win", "title": "Not a Scratch", "description": "Win a race without being grabbed by the manticore."},
+    {"id": "midge-is-well", "title": "Midge Is Well", "description": "Buy Midge her medicine."},
+    {"id": "debt-paid", "title": "Debt Paid", "description": "Pay the King everything you owe."},
+    {"id": "beat-the-king", "title": "Beat the King", "description": "Win the last race, on the Obsidian Road."},
+    {"id": "end-of-the-road", "title": "The End of the Road", "description": "Finish a season and see an ending.", "progress": {"event": "ending-found", "target": 1}},
+    {"id": "every-ending", "title": "Every Road", "description": "Find all eight endings.", "progress": {"event": "ending-found", "target": 8}}
+  ]
 }
