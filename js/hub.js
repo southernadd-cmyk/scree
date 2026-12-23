@@ -55,6 +55,7 @@
     let origin = null;
     if (embedded) { try { origin = new URL(win.document.referrer).origin; } catch (_) { origin = null; } }
     let display = {};
+    const sent = new Set();
 
     function post(msg) { if (embedded) win.parent.postMessage(msg, origin || win.location.origin); }
     function request() {
@@ -99,6 +100,11 @@
       tellVoice(settings) { post({ type: VOICE, settings }); },
       // Exit Game inside a hub: the hub closes the game and returns to its menu.
       exit() { post({ action: 'focusBackButton' }); },
+      // Achievements (achievements.js): each message goes once a visit, and only for a hub player's own save.
+      achieve(messages, profile) {
+        if (!embedded || !profile || profile.mode !== 'profile') return;
+        for (const m of messages) { const k = JSON.stringify(m); if (!sent.has(k)) { sent.add(k); post(m); } }
+      },
       _receive: receive,
     };
   }

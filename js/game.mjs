@@ -78,7 +78,8 @@ function menu(items, { say = '', first = null } = {}) {
 
 // ---- The run: { season, race, at, i, notes }. `at` says which screen to come back to. ----
 let run = null, race = null, screen = 'title', scene = null, view = null, ghost = null;
-const save = () => store.write('run', run);
+const achieve = messages => hub.achieve(messages, store.profile), Won = ScreeAchievements;
+const save = () => { store.write('run', run); if (run?.season) achieve(Won.fromSeason(run.season)); };
 const go = (at, more = {}) => { Object.assign(run, { at, i: 0 }, more); save(); SCREENS[at](); };
 const in3D = () => !flatArt && D3 && D3.working();
 function redraw() {
@@ -200,7 +201,7 @@ const SCREENS = {
   },
   ending() {
     const s = run.season, id = S.ending(s, run.choice), t = T.endingText(s, id);
-    store.write('best', { ...(store.read('best') || {}), [id]: true }); store.remove('run');
+    store.write('best', { ...(store.read('best') || {}), [id]: true }); store.remove('run'); achieve(Won.fromBest({ [id]: true }));
     show(S.ENDINGS[id], t.text, t);
     menu([{ id: 'end', label: 'The end', note: 'Back to the start', activate: SCREENS.title }], { say: `${S.ENDINGS[id]}. ${t.text}` });
   },
@@ -375,10 +376,10 @@ function finished() {
   board(race, { plans: false }); view = look(race); redraw();
   const i = race.order.indexOf('you'), text = i ? `${cap(nameOf(race.order[0]))} wins. You came ${nth(i)}.` : 'You are first over the line!';
   tell(text);
-  menu([{ id: 'next', label: 'Carry on', activate() { const r = S.finishRace(run.season, race); race = null; go('result', { season: r.season, notes: r.notes, race: null }); } }], { say: text });
+  menu([{ id: 'next', label: 'Carry on', activate() { achieve(Won.fromRace(race)); const r = S.finishRace(run.season, race); race = null; go('result', { season: r.season, notes: r.notes, race: null }); } }], { say: text });
 }
 
-hub.start();
+hub.start(); achieve(Won.fromBest(store.read('best') || {}));
 await Promise.all([A.ready, document.fonts.ready]);
 try { const m = await import('./art3d.mjs'); await m.start(); D3 = m; } catch (e) { console.info('No 3D here, using flat pictures.', e.message); }
 SCREENS.title();
