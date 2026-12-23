@@ -1,0 +1,15 @@
+{
+  "name": "Scree!",
+  "short_name": "Scree!",
+  "description": "Goblin kart racing for one or two switches. No time limits.",
+  "lang": "en-GB",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#17131f",
+  "theme_color": "#17131f",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -30,7 +30,7 @@ const server = http.createServer((q, r) => {
     const labels = () => f.evaluate(() => [...document.querySelectorAll('#menu button b')].map(b => b.textContent));
     const tap = async re => { await f.waitForFunction(s => [...document.querySelectorAll('#menu button')].some(b => !b.disabled && new RegExp(s).test(b.textContent)), re.source); await f.evaluate(s => [...document.querySelectorAll('#menu button')].find(b => new RegExp(s).test(b.textContent)).click(), re.source); await page.waitForTimeout(120); };
     ok((await labels()).includes('Exit game'), 'no Exit button on the title screen');
-    for (const r of [/^New season/, /^Gentle/, /^Carry on/, /^Carry on/, /^Carry on/, /^Start/, /^Drive/]) await tap(r);
+    for (const r of [/^New season/, /^Gentle/, /^Carry on/, /^Carry on/, /^Carry on/, /^Skip/, /^Start/, /^Drive/]) await tap(r);
     await f.waitForFunction(() => [...document.querySelectorAll('#menu button')].some(b => !b.disabled)); await shot('race');
     const keys = await page.evaluate(() => Object.keys(localStorage).filter(k => /scree/.test(k))); ok(keys.length > 0 && keys.every(k => k.startsWith(`switch-hub-save-v1:${id}:scree:`)), `saves are in the wrong place: ${keys}`);
     // The hub's settings, sent the way the hub sends them.

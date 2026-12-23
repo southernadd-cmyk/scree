@@ -171,7 +171,7 @@ function mood(skyName, fog, far, dim = 1) { const t = world.background = sky(sky
 
 // ---- The race ----
 function raceSet(id, n, finish) {
-  return fresh(`race-${id}-${n}`, g => {
+  return fresh(`race-${id}-${n}-${finish}`, g => {
     const R = RACE[id] || RACE.loop; flat(g, solid(R.ground), 25, -20, 320, 200, -.5);
     const tint = new THREE.MeshLambertMaterial({ vertexColors: true, color: R.road, side: THREE.DoubleSide }); tint.color.multiplyScalar(1.8);
     for (let x = -24; x < 80; x += 12) { const t = new THREE.Mesh(models.track, tint); t.scale.set(1.002, .3, n * LANE / 11.6); t.position.set(x, -.3 * SLAB, 0); g.add(t); }
@@ -198,7 +198,7 @@ const hideMoving = () => { for (const o of [...Object.values(cars), ...Object.va
 // view: { race, cars: [{id,pos}], finish, kind, ghost, rider, loud, beast: {lane,pos,lift}, zoom, birds: [{from,to,k}], bump }
 export function drawRace(canvas, v) {
   const n = v.cars.length, aspect = aspectOf(canvas), R = RACE[v.race] || RACE.loop, dark = v.kind === 'tunnel';
-  const set = raceSet(v.race, n, v.finish), kind = KIND[v.kind] ? fresh(`kind-${v.kind}`, KIND[v.kind]) : null; only(set, kind);
+  const set = raceSet(v.race, n, v.finish), kind = KIND[v.kind] ? fresh(`kind-${v.kind}`, KIND[v.kind]) : null; only(set, kind); if (kind) kind.scale.z = n / 6;
   hideMoving(); mood(R.sky, dark ? '#0b0914' : R.fog, dark ? 34 : 60, dark ? .5 : 1);
   const at = {};
   v.cars.forEach((c, i) => {
@@ -208,7 +208,7 @@ export function drawRace(canvas, v) {
     const hop = v.bump ? Math.floor(c.pos * 3 + i) & 1 : 0; b.position.y = hop * .1; b.rotation.z = hop * .05;
   });
   const me = at.you;
-  const arrow = once('arrow', () => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ConeGeometry(.32, .6, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffcf3f', depthTest: false, transparent: true })); m.renderOrder = 9; g.add(m); return g; }); arrow.position.set(me.x - .2, 2.75, me.z); arrow.visible = !v.beast;
+  const arrow = once('arrow', () => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ConeGeometry(.32, .6, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffcf3f', depthTest: false, transparent: true })); m.renderOrder = 9; g.add(m); return g; }); arrow.position.set(me.x - .2, 2.75, me.z); arrow.visible = !v.beast && !v.chase;
   if (v.loud && at[v.loud]) once('loud', () => { const m = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.8, 20).rotateX(-Math.PI / 2), glow('#ff5a45')); m.scale.set(1.2, 1, .66); return m; }).position.set(at[v.loud].x, .08, at[v.loud].z);
   if (v.ghost != null) once('ghost', () => { const g = new THREE.Group(), c = glow('#ffcf3f'); for (const s of [-1, 1]) { flat(g, c, 0, s * .92, 3.4, .14, .09); flat(g, c, s * 1.65, 0, .14, 1.9, .09); } flat(g, glow('#ffcf3f', .25), 0, 0, 3.3, 1.8, .08); return g; }).position.set(X(v.ghost), 0, me.z);
   (v.birds || []).forEach((f, i) => { const b = once(`bird${i}`, () => { const g = new THREE.Group(); g.add(picture('hen', 14, 12, c => chicken(c, 2, 6, 0))); return g; }); b.position.lerpVectors(at[f.from], at[f.to], f.k); b.position.y = 1.2 + Math.sin(f.k * Math.PI) * 2.6; b.rotation.z = Math.sin(f.k * 25) * .2; });
@@ -217,12 +217,25 @@ export function drawRace(canvas, v) {
   const p = v.cars.map(c => c.pos), you = v.cars.find(c => c.id === 'you').pos, lo = Math.min(...p), hi = Math.min(v.finish + 2, Math.max(lo + 8, ...p, you + 5)), pts = [];
   v.cars.forEach((c, i) => { for (const dx of [-2, 1.9]) pts.push(V3(X(c.pos) + dx, -.2, laneZ(i, n)), V3(X(c.pos) + dx, 2.5, laneZ(i, n))); });
   pts.push(V3(X(you), -.2, 6.4), V3(X(hi) + 1.7, 0, me.z), V3(X(hi - 8) - 2, 0, 0), V3(X((lo + hi) / 2), aspect > 1.5 ? 4.6 : 3, BACK));
-  const yaw = aspect > 1.5 ? .3 : .6, pitch = aspect > 1.5 ? .4 : .55, wide = frame(pts, yaw, pitch, aspect);
+  if (v.chase) {
+    const b = once('chaser', () => { const g = new THREE.Group(), m = sprite('manticore'); m.scale.set(-1.25, 1.25, 1.25); g.add(m); return g; }), z = laneZ(v.chase.lane, n);
+    b.position.set(X(v.chase.pos), v.chase.lift * PX, z); pts.push(V3(X(v.chase.pos) - 2, 0, z), V3(X(v.chase.pos), 5, z), V3(X(lo), 10.5, BACK));
+  }
+  const yaw = aspect > 1.5 ? .3 : .6, pitch = v.chase ? aspect < 1 ? .52 : .24 : aspect > 1.5 ? .4 : .55, wide = frame(pts, yaw, pitch, aspect);
   if (v.zoom && v.beast) {
     const c = V3(at[v.cars[v.beast.lane].id].x + 1, 0, laneZ(v.beast.lane, n)), near = frame([-1, 1].flatMap(a => [0, 3.2].map(y => V3(c.x + a * 5.5, y, c.z))), yaw - .1, pitch * .62, aspect), z = v.zoom * .85;
     wide.at.lerp(near.at, z); wide.f.lerp(near.f, z).normalize(); wide.u.lerp(near.u, z).normalize();
   }
   aim(wide, v.kind === 'hill' ? .05 : 0); render(canvas, 215);
+}
+
+// ---- The title: a race that never ends, with the manticore bounding after it ----
+const SHOTS = [['loop', 18], ['valley', 24], ['market', 22], ['road', 28]], SHOT = 11000;
+export function drawTitle(canvas, ms) {
+  const [race, finish] = SHOTS[Math.floor(ms / SHOT) % SHOTS.length], k = ms % SHOT / SHOT, s = ms / 1000, lead = 5 + k * 9;
+  const cars = ['you', 'ghoul', 'lich', 'kob1', 'kob2', 'imp'].map((id, i) => ({ id, pos: lead + [1.4, 3.4, -1.2, 4.6, .4, 2.6][i] + Math.sin(s * (.5 + i * .07) + i * 2) * .7 }));
+  drawRace(canvas, { race, finish, kind: 'open', cars, bump: true, chase: { pos: lead - 4.6 + Math.sin(s * .8) * .5, lift: Math.abs(Math.sin(s * 3.2)) * 14, lane: 2 } });
+  const fade = Math.max(0, 1 - Math.min(k, 1 - k) * 22); if (fade) { const g = canvas.getContext('2d'); g.fillStyle = `rgba(23,19,31,${fade})`; g.fillRect(0, 0, canvas.width, canvas.height); }
 }
 
 // ---- Story scenes ----

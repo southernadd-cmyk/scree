@@ -40,11 +40,11 @@ async function season(browser, name, size, level, greedy, end) {
   ok(await page.evaluate(() => document.getElementById('game').classList.contains('flat')) === flat, `${name}: wrong kind of pictures`); let presses = 0, racing = 0, shotOf = {};
   for (let k = 0; k < 400; k++) {
     const s = await settled(page), on = s.items.filter(x => !x.off); s.bad.forEach(b => failures.add(`${name}: ${b}`));
-    const key = on.some(x => x.label === 'More') ? `race-${s.t}` : s.t; if (!shotOf[key]) { shotOf[key] = 1; await page.shot(String(Object.keys(shotOf).length).padStart(2, '0')); }
+    const key = on.some(x => x.label === 'More') ? `race-${s.t}` + (/^Practice/.test(s.t) ? on.length + s.text.slice(0, 12) : '') : s.t; if (!shotOf[key]) { shotOf[key] = 1; await page.shot(String(Object.keys(shotOf).length).padStart(2, '0')); }
     if (on[0].label === 'The end') { report.push(`${name}: "${s.t}" in ${presses} presses, ${racing} of them racing`); await press(page, name, s, on[0]); break; }
     const f = re => on.find(x => re.test(x.label)); let w;
     if (f(/^More$/)) { const safe = on.filter(x => !/YOU/.test(x.all)); w = [/^Floor/, /^Drive/, /^Chicken/, /^Creep/].map(r => safe.find(x => r.test(x.label))).find(Boolean) || on[0]; const n = await press(page, name, s, w); presses += n; racing += n; continue; }
-    w = f(greedy ? /Take the job|Let her/ : /Refuse|Tell her/) || f(new RegExp(`^${level}`)) || f(end) || f(greedy ? /Muffler|coop/ : /medicine/) || f(/Pay the King lots/) || f(/^Pay the King$/) || f(/New season|Carry on|Start|Go to|Keep driving/) || on[0];
+    w = f(name === 'large' ? /^Skip/ : /^Practice lap$/) || f(/^The kart$/) || f(/^Got it$/) || f(greedy ? /Take the job|Let her/ : /Refuse|Tell her/) || f(new RegExp(`^${level}`)) || f(end) || f(greedy ? /Muffler|coop/ : /medicine/) || f(/Pay the King lots/) || f(/^Pay the King$/) || f(/New season|Carry on|Start|Go to|Keep driving/) || on[0];
     presses += await press(page, name, s, w);
   }
   const s = await settled(page); ok(/Endings found: 1/.test(s.text), `${name}: ending was not recorded (${s.text})`);
@@ -56,7 +56,7 @@ async function without3D(browser) {
   page.on('pageerror', e => failures.add(`no 3D: ${e.message}`));
   await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : get.call(this, kind, ...a); }; });
   await page.goto(URL); await page.waitForSelector('#menu button');
-  for (const r of [/New/, /Gentle/, /Carry/, /Carry/, /Carry/, /Start/, /Drive/]) { const s = await settled(page); s.bad.forEach(b => failures.add(`no 3D: ${b}`)); await press(page, 'no 3D', s, s.items.find(x => r.test(x.label))); }
+  for (const r of [/New/, /Gentle/, /Carry/, /Carry/, /Carry/, /Skip/, /Start/, /Drive/]) { const s = await settled(page); s.bad.forEach(b => failures.add(`no 3D: ${b}`)); await press(page, 'no 3D', s, s.items.find(x => r.test(x.label))); }
   await settled(page); ok(await page.evaluate(() => document.getElementById('game').classList.contains('flat') && document.querySelectorAll('.lane').length === 6), 'no 3D: flat race did not show'); await ctx.close();
 }
 async function oneSwitch(browser) {
@@ -70,7 +70,12 @@ async function oneSwitch(browser) {
 async function motion(browser) {
   const page = await open(browser, 'motion', [1280, 720], true);
   const go = async re => { const s = await settled(page); return press(page, 'motion', s, s.items.find(x => re.test(x.label))); };
-  for (const r of [/New/, /Wild/, /Carry/, /Carry/, /Carry/, /Start/]) await go(r);
+  // The title moves, but holds still when motion is reduced; and it passes the accessibility check.
+  const moves = p => p.evaluate(async () => { const c = document.getElementById('sceneArt'), look = () => c.toDataURL(), a = look(); await new Promise(r => setTimeout(r, 500)); return a !== look(); });
+  await settled(page); ok(await moves(page), 'title: the picture does not move'); await page.shot('title');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await settled(page); ok(!(await moves(page)), 'title: moves when motion is reduced'); await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await settled(page);
+  await page.addScriptTag({ path: axe }); (await page.evaluate(() => axe.run(document))).violations.forEach(v => failures.add(`axe title: ${v.id} ${v.nodes[0].html.slice(0, 80)}`));
+  for (const r of [/New/, /Wild/, /Carry/, /Carry/, /Carry/, /Skip/, /Start/]) await go(r);
   await go(/Floor/); await page.waitForTimeout(250); await page.shot('moving');
   // Leaving mid-turn and coming back must keep the turn that was chosen.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('scree-run')).race.leg); ok(saved === 1, `motion: saved leg ${saved}`);
