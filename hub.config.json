@@ -3,7 +3,7 @@
   "id": "scree",
   "title": "Scree!",
   "description": "Race six goblin karts to pay off the King. Going fast is loud, and the manticore eats the loudest. No time limits.",
-  "version": "1.2",
+  "version": "1.2.1",
   "launchPath": "./",
   "image": "cover.webp",
   "standalone": true,

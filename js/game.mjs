@@ -277,7 +277,7 @@ function lessonEnd() {
 }
 
 // ---- The race screen ----
-function raceScreen(name) {
+function raceScreen(name) { teaching = false;
   screen = 'race'; scene = null; $('game').dataset.screen = 'race';
   $('scene').hidden = true; $('race').hidden = false; $('hunger').hidden = false;
   $('title').textContent = name; $('purse').textContent = ''; $('lanes').replaceChildren();

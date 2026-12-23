@@ -81,6 +81,7 @@ body.contrast{--bg:#000;--panel:#000;--lit:#fff;--dim:#fff;--edge:#fff}
   #game:not(.flat) #track{grid-template-columns:1fr;grid-template-rows:1fr auto;gap:4px}
   #game:not(.flat) #raceArt{order:-1}#game:not(.flat) #lanes{grid-template-columns:1fr 1fr;gap:2px}#game:not(.flat) .lane{padding:.25em .5em}
   .lane .face{display:none}
+  #menu [data-id=more] span{display:none}
   #game[data-screen=story] h1{font-size:1.65em}#game[data-screen=race] h1{font-size:1.6em;line-height:1.1}#game[data-screen=race] #words{padding-top:.4em;padding-bottom:.4em}
   #menu,#menu.many{grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:6px;font-size:.86em}#menu button{padding:.35em .6em;min-height:0}
   #game[data-screen=race] #text{font-size:.9em}

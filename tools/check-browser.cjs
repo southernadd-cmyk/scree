@@ -76,6 +76,14 @@ async function byTouch(browser) {
   await page.locator('#menu [data-id=how]').tap(); await page.waitForTimeout(150); ok(/^Tap what you want\./.test(await page.textContent('#text')), 'touch: the lesson does not say to tap'); if (shots) await page.screenshot({ path: path.join(shots, 'touch-lesson.png') });
   await page.keyboard.press('Space', { delay: 5 }); ok(/^Space: next/.test(await help()) && /^Space moves/.test(await page.textContent('#text')), 'touch: the words did not change for a switch'); await ctx.close();
 }
+// Each practice turn must show its own lesson, still there after the highlight has moved.
+async function lessons(browser, bucket) { // straight to the kart, or a wrong answer first
+  const page = await open(browser, 'lessons', [1280, 720]), go = async re => { const s = await settled(page); return press(page, 'lessons', s, s.items.find(x => re.test(x.label))); };
+  await go(/How to play/); if (bucket) { await go(/bucket/); await page.keyboard.press('Space', { delay: 5 }); ok(/That's a bucket/.test((await settled(page)).text), 'lessons: the bucket answer is missing'); } await go(/The kart/);
+  const { TURNS } = await import(require('url').pathToFileURL(path.join(__dirname, '../js/lesson.mjs')).href);
+  for (const t of TURNS.slice(0, 5)) { await settled(page); await page.keyboard.press('Space', { delay: 5 }); await page.waitForTimeout(80); const s = await settled(page); ok(s.text.startsWith(t.text), `lessons: expected "${t.text.slice(0, 40)}" but it says "${s.text.slice(0, 60)}"`); await go(t.only ? new RegExp(`^${{ drive: 'Drive', floor: 'Floor', creep: 'Creep' }[t.only]}`) : t === TURNS[3] ? /^Drive/ : /^Creep/); }
+  await page.context().close();
+}
 async function motion(browser) {
   const page = await open(browser, 'motion', [1280, 720], true);
   const go = async re => { const s = await settled(page); return press(page, 'motion', s, s.items.find(x => re.test(x.label))); };
@@ -106,8 +114,9 @@ async function motion(browser) {
   const server = spawn(process.execPath, [path.join(__dirname, 'serve.cjs'), PORT], { stdio: 'ignore' }); let browser;
   try {
     await new Promise(r => setTimeout(r, 500)); browser = await chromium.launch({ args: GPU }).catch(() => chromium.launch({ channel: 'chrome', args: GPU })); // installed Chrome, hidden, with a throwaway profile
-    const jobs = [season(browser, 'kind', [1280, 720], 'Wild', false, /Keep driving/), season(browser, 'greedy', [1024, 640], 'Gentle', true, /Take the King's chair|Go home/), season(browser, 'phone', [390, 844], 'Gentle', false, /Go home/), season(browser, 'large', [1920, 1080], 'Gentle', false, /Take the King's chair/), oneSwitch(browser), byTouch(browser), motion(browser), without3D(browser)];
-    for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') failures.add(String(r.reason.message).slice(0, 300));
+    // Two groups, one after the other, so slow computers are not asked to draw every game at once. PART=short or PART=seasons runs one group.
+    const groups = { short: () => [oneSwitch(browser), lessons(browser, true), lessons(browser, false), byTouch(browser), motion(browser), without3D(browser)], seasons: () => [season(browser, 'kind', [1280, 720], 'Wild', false, /Keep driving/), season(browser, 'greedy', [1024, 640], 'Gentle', true, /Take the King's chair|Go home/), season(browser, 'phone', [390, 844], 'Gentle', false, /Go home/), season(browser, 'large', [1920, 1080], 'Gentle', false, /Take the King's chair/)] };
+    for (const [name, jobs] of Object.entries(groups)) if (!process.env.PART || process.env.PART === name) for (const r of await Promise.allSettled(jobs())) if (r.status === 'rejected') failures.add(String(r.reason.message).slice(0, 300));
   } finally { if (browser) await browser.close(); server.kill(); }
   console.log(report.join('\n')); console.log(failures.size ? `FAILED\n- ${[...failures].join('\n- ')}` : 'All browser checks passed'); process.exitCode = failures.size ? 1 : 0;
 })();
