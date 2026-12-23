@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scree!</title>
+<meta name="description" content="Turn-based goblin racing for one or two switches. The manticore eats the loudest.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game" data-screen="title">
+  <header>
+    <h1 id="title"></h1>
+    <p id="purse"></p>
+    <div id="hunger" hidden><b>Hunger</b><div id="hbar" aria-hidden="true"></div><span id="htext"></span></div>
+  </header>
+  <section id="race" hidden aria-label="Race">
+    <div id="road"></div>
+    <div id="track"><div id="lanes"></div><canvas id="raceArt" aria-hidden="true"></canvas></div>
+  </section>
+  <section id="scene" hidden><canvas id="sceneArt" aria-hidden="true"></canvas></section>
+  <div id="words"><p id="text"></p></div>
+  <nav id="menu" aria-label="Choices"></nav>
+  <p id="help" aria-hidden="true"></p>
+  <div id="announcer" class="sr-only" aria-live="polite"></div>
+</main>
+<script src="js/scan-core.js"></script>
+<script src="js/speech.js"></script>
+<script src="js/store.js"></script>
+<script src="js/hub.js"></script>
+<script type="module" src="js/game.mjs"></script>
+</body>
+</html>

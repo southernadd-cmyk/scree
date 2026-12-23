@@ -1,0 +1,316 @@
+import { step, CHOICES, ROADS, RIVALS, TUNE, canChoose, rivalPlan, trickTarget, effect, loudest, standings } from '../rules.mjs';
+import * as S from '../season.mjs';
+import * as T from './story.mjs';
+import * as A from './art.mjs';
+
+const $ = id => document.getElementById(id);
+const nameOf = id => id === 'you' ? 'you' : id === 'king' ? 'the King' : id === 'lich' ? 'the Marquis' : RIVALS.find(r => r.id === id).name;
+const cap = t => t[0].toUpperCase() + t.slice(1);
+const nth = n => ['1st', '2nd', '3rd', '4th', '5th', '6th'][n];
+const LABEL = { drive: 'Drive', floor: 'Floor it', trick: 'Throw a chicken', creep: 'Creep' };
+
+// ---- Saves, settings, speech, scanning, hub ----
+const store = GameStore.createStore(GameStore.profileFrom(location.search, window), localStorage);
+const saved = store.read('prefs') || {};
+const scanPrefs = { ...ScanCore.defaultPrefs(), ...saved.scan };
+const voice = { enabled: false, voiceName: null, voiceIndex: 0, rate: 1, pitch: 1, volume: 1, ...saved.voice };
+let level = saved.level === 'wild' ? 'wild' : 'gentle';
+const savePrefs = () => store.write('prefs', { scan: scanPrefs, voice, level });
+const synth = window.speechSynthesis;
+const speech = GameSpeech.createSpeech(voice, {
+  synth, Utterance: window.SpeechSynthesisUtterance, setTimer: (f, ms) => setTimeout(f, ms), clearTimer: t => clearTimeout(t),
+  announce: t => { $('announcer').textContent = t; },
+});
+let display = {};
+const still = () => display.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scan = ScanCore.createScanner({
+  prefs: scanPrefs, now: () => performance.now(), setTimer: (f, ms) => setTimeout(f, ms), clearTimer: t => clearTimeout(t),
+  speak: (t, done) => speech.speak(t, done), say: t => speech.speak(t), render: paint, isHidden: () => document.hidden,
+});
+const hub = HubBridge.createBridge(window, scanPrefs, voice, {
+  onSettings() { scan.prefsChanged({ fromHub: true }); },
+  onDisplay(d) {
+    display = d; document.body.classList.toggle('contrast', !!d.highContrast); document.body.classList.toggle('large', !!d.largeText);
+    if (d.highlight) $('menu').style.setProperty('--mark', { yellow: '#ffcf3f', cyan: '#5fe9ff', white: '#ffffff', pink: '#ff9ad5' }[d.highlight]);
+    redraw();
+  },
+});
+
+function paint({ items, index, parked, braked }) {
+  $('game').classList.toggle('braked', braked);
+  const now = items[index];
+  for (const b of $('menu').children) b.classList.toggle('sel', !!now && b.dataset.id === now.id);
+  if (race && screen === 'race') { ghost = now && now.ghost != null ? now.ghost : null; redraw(); }
+  $('help').textContent = scanPrefs.mode === 'auto'
+    ? parked ? 'Parked. Enter: start the highlight moving.' : braked ? 'Paused. Space again: carry on. Enter: choose.' : 'Enter: choose. Space: pause.'
+    : 'Space: next. Hold Space: go back. Enter: choose.';
+}
+addEventListener('keydown', e => { if (e.ctrlKey || e.altKey || e.metaKey) return; if (scan.keyDown(e.code, e.repeat)) e.preventDefault(); });
+addEventListener('keyup', e => { if (scan.keyUp(e.code)) e.preventDefault(); });
+addEventListener('blur', () => scan.clearKeys());
+document.addEventListener('visibilitychange', () => scan.visibility());
+
+// items: {id, label, note, speak, disabled, ghost, activate}. The highlight starts on `first`, or on nothing.
+function menu(items, { say = '', first = null } = {}) {
+  $('menu').classList.toggle('many', items.length > 5);
+  $('menu').replaceChildren(...items.map(it => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.tabIndex = -1; b.dataset.id = it.id; b.disabled = !!it.disabled;
+    const t = document.createElement('b'); t.textContent = it.label; b.append(t);
+    for (const n of [].concat(it.note || [])) { const s = document.createElement('span'); s.textContent = n.t || n; if (n.hit) s.className = 'hit'; b.append(s); }
+    b.onclick = () => it.activate();
+    return b;
+  }));
+  if (items.length === 1) first = items[0].id;
+  const open = items.find(i => i.id === first && !i.disabled);
+  scan.open(items, { keepId: open ? open.id : null, say: [say, open && (open.speak || open.label)].filter(Boolean).join(' ') || null });
+}
+
+// ---- The run: { season, race, at, i, notes }. `at` says which screen to come back to. ----
+let run = null, race = null, screen = 'title', scene = null, view = null, ghost = null;
+const save = () => store.write('run', run);
+const go = (at, more = {}) => { Object.assign(run, { at, i: 0 }, more); save(); SCREENS[at](); };
+function redraw() {
+  if (screen === 'race' && view) A.drawRace(A.fit($('raceArt'), 6 * 33), { ...view, ghost });
+  else if (scene) A.drawScene(A.fit($('sceneArt'), 104), scene);
+}
+const watch = new ResizeObserver(() => redraw()); for (const id of ['scene', 'track']) watch.observe($(id));
+
+function show(title, text, sc) {
+  screen = 'story'; scene = sc; $('game').dataset.screen = 'story';
+  $('race').hidden = true; $('hunger').hidden = true; $('scene').hidden = false;
+  $('title').textContent = title; $('text').textContent = text; $('words').classList.remove('alarm');
+  const s = run && run.season;
+  $('purse').textContent = s && run.at !== 'intro' ? `Shards ${s.money}, debt ${s.debt}, race ${Math.min(s.race + 1, 6)} of 6` : '';
+  redraw();
+}
+const NEXT = f => [{ id: 'next', label: 'Carry on', activate: f }];
+// A choice with an answer: shows the reply, then carries on.
+function reply(title, text, sc, then) { show(title, text, sc); menu(NEXT(then), { say: text }); }
+
+const SCREENS = {
+  title() {
+    run = null; race = null;
+    const old = store.read('run'), best = store.read('best') || {}, found = Object.keys(S.ENDINGS).filter(e => best[e]).length;
+    const text = found ? `The manticore eats the loudest. Endings found: ${found} of 8.` : 'Six races. One debt. And the manticore eats the loudest.';
+    show('Scree!', text, { place: 'valley', who: [], ride: ['you'], beast: true });
+    const ok = old && old.season && old.season.v === 1 && SCREENS[old.at];
+    menu([
+      ok && { id: 'on', label: 'Carry on', note: `Race ${Math.min(old.season.race + 1, 6)} of 6`, activate() { run = old; race = old.race; SCREENS[old.at](); } },
+      { id: 'new', label: 'New season', note: ok ? 'Starts again from race 1' : 'Start racing', activate: ok ? sureNew : pickLevel },
+      { id: 'set', label: 'Settings', note: 'Switches and speech', activate: () => settings(SCREENS.title) },
+      found > 0 && { id: 'ends', label: 'Endings', note: `${found} of 8 found`, activate: endings },
+      hub.embedded && { id: 'exit', label: 'Exit game', note: 'Back to the hub', activate: () => hub.exit() },
+    ].filter(Boolean), { say: `Scree! ${text}` });
+  },
+  intro() {
+    const p = T.INTRO[run.i]; show(p.title, p.text, p);
+    menu(NEXT(() => { if (++run.i < T.INTRO.length) { save(); SCREENS.intro(); } else go('brief'); }), { say: p.text });
+  },
+  // Before a race: the King's job, then Midge, then the briefing.
+  brief() {
+    const s = run.season, n = s.race, j = S.JOBS[n];
+    if (j && !s.job) {
+      const t = T.JOB[n], sc = { place: 'hall', who: ['king', 'you'] };
+      show('A job from the King', t.text, sc);
+      const pick = yes => { run.season = S.takeJob(s, yes); save(); reply('A job from the King', yes ? t.yes : t.no, sc, SCREENS.brief); };
+      return menu([
+        { id: 'yes', label: 'Take the job', note: `${j.short}: ${j.pay} shards`, activate: () => pick(true) },
+        { id: 'no', label: 'Refuse', note: 'No shards. Word gets around.', activate: () => pick(false) },
+      ], { say: t.text });
+    }
+    if (S.midgeAsks(s) && run.asked !== n) {
+      const sc = { place: 'garage', who: ['midge', 'you'] };
+      show('Midge wants to come', T.MIDGE.text, sc);
+      const pick = yes => { run.season = S.midgeRides(s, yes); run.asked = n; save(); reply('Midge wants to come', yes ? T.MIDGE.yes : T.MIDGE.no, sc, SCREENS.brief); };
+      return menu([
+        { id: 'yes', label: 'Let her ride', note: '2 extra chickens this race', activate: () => pick(true) },
+        { id: 'no', label: 'Tell her to rest', note: 'She stays safe', activate: () => pick(false) },
+      ], { say: T.MIDGE.text });
+    }
+    const r = S.RACES[n], b = T.BRIEF[n], hunters = T.names(s.grudges);
+    const text = `${b.text} ${r.teach}${hunters ? ` Watch out: ${hunters} will aim at you.` : ''}`;
+    show(`Race ${n + 1}: ${r.name}`, text, b);
+    menu([{ id: 'go', label: 'Start the race', note: j && s.job === j.id ? `Your job: ${j.short.toLowerCase()}` : 'Be first over the line', activate: () => go('race', { race: S.startRace(s) }) }], { say: `Race ${n + 1}. ${text}` });
+  },
+  race() {
+    race = run.race; screen = 'race'; scene = null; $('game').dataset.screen = 'race';
+    $('scene').hidden = true; $('race').hidden = false; $('hunger').hidden = false;
+    $('title').textContent = S.RACES[run.season.race].name; $('purse').textContent = '';
+    $('lanes').replaceChildren();
+    if (race.over) return finished();
+    turn(race.leg ? 'Back in the race.' : `They're off! ${places(race)}`);
+  },
+  result() {
+    const s = run.season, n = run.notes, text = `${n.place === 0 ? 'You won!' : `You came ${nth(n.place)}.`} The purse is ${n.purse} shards. ${T.resultText(s, n)}`.trim();
+    show(n.place === 0 ? 'First over the line' : 'The race is run', text, { place: 'street', who: n.midgeHurt ? ['tozz', 'you'] : ['midge', 'you', 'tozz'] });
+    menu(NEXT(() => go(s.done ? 'last' : 'shop')), { say: text });
+  },
+  shop() {
+    const s = run.season, sc = { place: 'garage', who: s.midge === 'hurt' ? ['tozz', 'you'] : ['midge', 'you', 'tozz'] };
+    const note = { debt: 'Off what you owe the King', debtAll: 'As much as you can', medicine: s.midge === 'hurt' ? 'She is hurt, and needs it more' : 'She is still coughing' };
+    const label = { debt: 'Pay the King', debtAll: 'Pay the King lots', medicine: 'Midge\'s medicine' };
+    const list = S.shop(s), can = list.some(x => x.afford);
+    const text = `You have ${s.money} shards. You owe the King ${s.debt}. ${s.midge === 'well' ? 'Midge is well.' : 'Midge needs medicine.'}${can ? '' : ' There is nothing you can afford yet.'}`;
+    show('The garage', text, sc);
+    menu([
+      ...list.map(x => ({
+        id: x.id, label: label[x.id] || S.PARTS[x.id].name, disabled: !x.afford, note: [`${x.cost} shards`, note[x.id] || S.PARTS[x.id].note],
+        speak: `${label[x.id] || S.PARTS[x.id].name}. ${x.cost} shards. ${note[x.id] || S.PARTS[x.id].note}`,
+        activate() { run.season = S.buy(run.season, x.id); save(); SCREENS.shop(); },
+      })),
+      { id: 'go', label: 'Go to the next race', note: `Race ${s.race + 1}: ${S.RACES[s.race].name}`, activate: () => go('brief') },
+    ], { say: text });
+  },
+  last() {
+    const s = run.season;
+    show('The end of the road', T.LAST, { place: 'city', who: [], ride: ['you'] });
+    const L = { drive: ['Keep driving', 'Leave Goblin Town behind'], chair: ['Take the King\'s chair', 'You beat him. It could be yours.'], home: ['Go home', 'Back to the garage'] };
+    menu(S.lastChoices(s).map(c => ({ id: c, label: L[c][0], note: L[c][1], speak: `${L[c][0]}. ${L[c][1]}`, activate: () => go('ending', { choice: c }) })), { say: T.LAST });
+  },
+  ending() {
+    const s = run.season, id = S.ending(s, run.choice), t = T.endingText(s, id);
+    store.write('best', { ...(store.read('best') || {}), [id]: true }); store.remove('run');
+    show(S.ENDINGS[id], t.text, t);
+    menu([{ id: 'end', label: 'The end', note: 'Back to the start', activate: SCREENS.title }], { say: `${S.ENDINGS[id]}. ${t.text}` });
+  },
+};
+
+function sureNew() {
+  show('Start again?', 'This replaces the season you are in the middle of.', { place: 'street', who: ['you'] });
+  menu([{ id: 'no', label: 'Keep my season', activate: SCREENS.title }, { id: 'yes', label: 'Start again', activate: pickLevel }], { say: 'Start again? This replaces the season you are in the middle of.' });
+}
+function pickLevel() {
+  const text = 'How tough should the races be? There is never a time limit.';
+  show('New season', text, { place: 'street', who: ['you'] });
+  const start = lv => { level = lv; savePrefs(); run = { season: S.newSeason(Math.floor(Math.random() * 1e9), lv), race: null, at: 'intro', i: 0, notes: null }; save(); SCREENS.intro(); };
+  menu([
+    { id: 'gentle', label: 'Gentle', note: 'You start closer. The manticore is less hungry.', activate: () => start('gentle') },
+    { id: 'wild', label: 'Wild', note: 'You start well behind. Plan ahead.', activate: () => start('wild') },
+  ], { say: text, first: level });
+}
+function endings() {
+  const best = store.read('best') || {}, next = Object.keys(S.ENDINGS).find(e => !best[e]);
+  const text = `Found: ${Object.keys(S.ENDINGS).filter(e => best[e]).map(e => S.ENDINGS[e]).join(', ')}.${next ? ` One to look for: ${T.HINTS[next].charAt(0).toLowerCase()}${T.HINTS[next].slice(1)}` : ' You have found them all!'}`;
+  show('Endings', text, { place: 'dawn', who: ['midge', 'you', 'tozz'] });
+  menu([{ id: 'back', label: 'Back', activate: SCREENS.title }], { say: text });
+}
+function settings(back, keep = null) {
+  show('Settings', 'These are the switch and speech settings.', { place: 'garage', who: ['tozz'] });
+  const auto = scanPrefs.mode === 'auto';
+  const set = (id, f) => () => {
+    f(); savePrefs(); scan.prefsChanged();
+    hub.tellScan({ autoScan: scanPrefs.mode === 'auto', scanInterval: scanPrefs.interval }); hub.tellVoice({ ttsEnabled: voice.enabled });
+    settings(back, id);
+  };
+  const row = (id, label, note, f) => ({ id, label, note, speak: `${label} ${note}`, activate: set(id, f) });
+  menu([
+    row('mode', auto ? 'One switch' : 'Two switches', auto ? 'The highlight moves by itself' : 'Space moves, Enter chooses', () => { scanPrefs.mode = auto ? 'manual' : 'auto'; }),
+    row('speed', `Speed: ${scanPrefs.interval / 1000} seconds`, 'For one switch', () => { scanPrefs.interval = scanPrefs.interval >= 5000 ? 1000 : scanPrefs.interval + 1000; }),
+    row('voice', `Speech: ${voice.enabled ? 'on' : 'off'}`, 'Reads everything aloud', () => { voice.enabled = !voice.enabled; }),
+    { id: 'credits', label: 'Credits', note: 'Who made the art', activate: () => credits(back) },
+    { id: 'back', label: 'Done', activate: back },
+  ], { first: keep, say: keep ? '' : 'Settings.' });
+}
+function credits(back, page = 0) {
+  const p = T.CREDITS[page], last = page === T.CREDITS.length - 1;
+  show('Credits', p.text, p);
+  menu([{ id: 'next', label: last ? 'Back' : 'Carry on', activate: () => last ? settings(back, 'credits') : credits(back, page + 1) }], { say: p.say || p.text });
+}
+
+// ---- The race screen ----
+const places = s => { const line = standings(s), i = line.findIndex(c => c.id === 'you'); return i ? `You are ${nth(i)}. ${cap(nameOf(line[0].id))} leads.` : 'You are in front!'; };
+function planText(id) {
+  const p = rivalPlan(race, id), at = p === 'trick' || p === 'paid' ? trickTarget(race, id) : null;
+  return { text: p === 'trick' ? `Will throw a chicken at ${nameOf(at)}` : p === 'paid' ? `Will pay for a chicken at ${nameOf(at)}` : `Will ${LABEL[p].toLowerCase()}`, you: at === 'you' };
+}
+function board(s, { plans = true, hunger = s.hunger, leg = s.leg } = {}) {
+  const max = s.t.hungerMax, loud = loudest(s.cars), you = s.cars[0];
+  $('hbar').replaceChildren(...Array.from({ length: max }, (_, i) => { const e = document.createElement('i'); if (i < hunger) e.className = 'on'; return e; }));
+  $('htext').textContent = `${Math.min(hunger, max)} of ${max}`;
+  $('road').innerHTML = [0, 1, 2].map(i => { const k = ROADS[s.road[leg + i]]; return `<div><b>${['Now', 'Next', 'Then'][i]}: ${k ? k.name : 'the end'}</b><small>${k ? k.note : '&nbsp;'}</small></div>`; }).join('');
+  $('lanes').innerHTML = s.cars.map(c => {
+    const p = c.id !== 'you' && plans ? planText(c.id) : null, isLoud = c.id === loud.id && c.noise > 0;
+    const sub = c.id === 'you' ? [s.t.chickens ? `Chickens ${you.chickens}` : '', you.damage ? `top speed -${you.damage}` : ''].filter(Boolean).join(', ') || 'Rivet' : p ? p.text : '&nbsp;';
+    return `<div class="lane ${c.id} ${isLoud ? 'loud' : ''}"><div class="top"><b>${c.id === 'you' ? 'You' : cap(nameOf(c.id).replace('the ', ''))}</b><span class="noise">${isLoud ? 'Loudest ' : 'Noise '}${c.noise}</span></div><div class="plan ${p && p.you ? 'at-you' : ''}">${sub}</div></div>`;
+  }).join('');
+}
+const look = (s, extra = {}) => ({ race: S.RACES[run.season.race].id, finish: s.t.finish, kind: s.road[Math.min(s.leg, s.road.length - 1)], cars: s.cars.map(c => ({ id: c.id, pos: c.pos })), rider: run.season.rides ? 'midge' : null, ...extra });
+
+function tell(text, alarm = false) { $('text').textContent = text; $('words').classList.toggle('alarm', alarm); }
+function turn(news) {
+  screen = 'race'; board(race); view = look(race); tell(news); redraw();
+  const me = race.cars[0], kind = race.road[race.leg], hasChickens = race.t.chickens > 0;
+  const items = CHOICES.filter(c => c !== 'trick' || hasChickens).map(c => {
+    if (!canChoose(race, c)) return { id: c, label: 'Throw a chicken', note: 'None left', disabled: true, activate() {} };
+    const e = effect(kind, c, me, race.t, race.parts), o = step(race, c);
+    const label = c === 'trick' ? `Chicken at ${nameOf(trickTarget(race, 'you'))}` : LABEL[c];
+    const quiet = Math.min(me.noise, TUNE.creepQuiet);
+    const noise = c === 'creep' ? (quiet ? `${quiet} quieter` : 'no noise') : c === 'trick' ? `${race.t.trickNoise} noise to them` : `noise ${e.noise}`;
+    const hit = o.caught ? `Manticore gets ${o.caught === 'you' ? 'YOU' : nameOf(o.caught)}` : 'No attack';
+    return { id: c, label, note: [`Move ${e.move}, ${noise}`, { t: hit, hit: o.caught === 'you' }], speak: `${label}. Move ${e.move}, ${noise}. ${hit.replace('YOU', 'you')}.`, ghost: o.state.cars[0].pos, activate: () => play(c) };
+  });
+  items.push({ id: 'more', label: 'More', note: ['Hear the race,', 'settings, leave'], speak: 'More', activate: more });
+  menu(items, { say: news, first: 'drive' });
+}
+function more() {
+  const back = () => SCREENS.race();
+  const s = run.season, j = S.JOBS[s.race], job = j && s.job === j.id ? ` The King's job: ${j.short.toLowerCase()}.` : '';
+  const line = standings(race).map((c, i) => `${nth(i)}, ${nameOf(c.id)}, noise ${c.noise}`).join('. ');
+  const hear = () => { const t = `${line}. Hunger ${race.hunger} of ${race.t.hungerMax}. ${race.cars.slice(1).map(c => `${cap(nameOf(c.id))} ${planText(c.id).text.toLowerCase()}`).join('. ')}.${job}`; tell(t); open('hear', t); };
+  const who = () => { const t = race.cars.slice(1).map(c => `${cap(nameOf(c.id))}: ${RIVALS.find(r => r.id === c.id).habit}`).join(' '); tell(t); open('who', t); };
+  const open = (first, say) => menu([
+    { id: 'back', label: 'Back to the race', activate: back },
+    { id: 'hear', label: 'Hear the race', note: 'Places, noise and plans', activate: hear },
+    { id: 'who', label: 'Know your rivals', note: 'What each driver always does', activate: who },
+    { id: 'set', label: 'Settings', note: 'Switches and speech', activate: () => settings(back) },
+    { id: 'quit', label: 'Leave', note: 'Your season is saved', activate: SCREENS.title },
+  ], { first, say });
+  tell(`The race is waiting for you.${job}`); open('back', '');
+}
+
+// One frame loop for the short animations. Skips straight to the end when motion is reduced.
+const tween = (ms, f) => new Promise(done => {
+  if (still() || document.hidden) { f(1); redraw(); return setTimeout(done, 350); }
+  const t0 = performance.now(); let over = false;
+  const end = () => { if (!over) { over = true; f(1); redraw(); done(); } };
+  const tick = t => { if (over) return; const k = Math.min(1, Math.max(0, (t - t0) / ms)); if (k >= 1) return end(); f(k); redraw(); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); setTimeout(end, ms + 400); // never hang if frames stop
+});
+const ease = k => 1 - (1 - k) ** 3;
+
+async function play(choice) {
+  const before = race, o = step(race, choice), after = o.state;
+  run.race = after; save(); // saved first, so leaving mid-animation loses nothing
+  scan.open([]); [...$('menu').children].forEach(b => { b.disabled = true; }); speech.cancel(); ghost = null;
+  const start = Object.fromEntries(before.cars.map(c => [c.id, c.pos])), base = look(before);
+  tell(`${LABEL[choice]}!`);
+  const birds = o.throws.map(t => ({ ...t, k: 0 }));
+  await tween(650, k => { view = { ...base, bump: k < 1, cars: before.cars.map(c => ({ id: c.id, pos: start[c.id] + (o.reached[c.id] - start[c.id]) * ease(k) })) }; });
+  const there = view.cars;
+  if (birds.length) await tween(520, k => { view = { ...base, cars: there, birds: birds.map(b => ({ ...b, k })) }; });
+  const news = [];
+  const hits = o.throws.filter(t => t.from === 'you' || t.to === 'you' || o.caught === t.to);
+  for (const t of hits) news.push(`${cap(nameOf(t.from))} hit ${nameOf(t.to)} with a chicken.`);
+  if (o.caught) {
+    const lane = after.cars.findIndex(c => c.id === o.caught), from = o.reached[o.caught], to = after.cars[lane].pos;
+    board({ ...before, cars: before.cars.map(c => ({ ...c, pos: o.reached[c.id], noise: o.heard[c.id] })) }, { plans: false, hunger: before.t.hungerMax });
+    tell('Here it comes...', true);
+    await tween(480, k => { view = { ...base, cars: there, beast: { lane, pos: from + (1 - k) * 7, lift: Math.sin(k * Math.PI) * 26 } }; });
+    await tween(560, k => { const pos = from + (to - from) * ease(k); view = { ...base, cars: there.map(c => c.id === o.caught ? { id: c.id, pos } : c), beast: { lane, pos: pos + 1, lift: 0 } }; });
+    news.unshift(`The manticore grabbed ${nameOf(o.caught)}!`);
+  }
+  race = after;
+  if (race.over) return finished();
+  turn([...news, places(race)].join(' '));
+}
+function finished() {
+  board(race, { plans: false }); view = look(race); redraw();
+  const i = race.order.indexOf('you'), text = i ? `${cap(nameOf(race.order[0]))} wins. You came ${nth(i)}.` : 'You are first over the line!';
+  tell(text);
+  menu([{ id: 'next', label: 'Carry on', activate() { const r = S.finishRace(run.season, race); race = null; go('result', { season: r.season, notes: r.notes, race: null }); } }], { say: text });
+}
+
+hub.start();
+await Promise.all([A.ready, document.fonts.ready]);
+SCREENS.title();

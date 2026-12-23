@@ -1,0 +1,86 @@
+// Plays whole seasons in a real (hidden) browser with switch presses only, at several sizes, side by side.
+// node tools/check-browser.cjs [screenshot folder] [folder whose node_modules has playwright and axe-core]
+'use strict';
+const path = require('path'), { spawn } = require('child_process'), { createRequire } = require('module');
+const from = createRequire(path.resolve(process.argv[3] || path.join(__dirname, '../../switch'), 'x.js'));
+const { chromium } = from('playwright'), axe = from.resolve('axe-core/axe.min.js'), shots = process.argv[2];
+const PORT = 8158, URL = `http://localhost:${PORT}/`, failures = new Set(), report = [];
+const ok = (c, m) => { if (!c) failures.add(m); };
+
+async function open(browser, name, [width, height], motion = false, prefs = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion ? 'no-preference' : 'reduce' });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => failures.add(`${name}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error') failures.add(`${name}: ${m.text()}`); });
+  await page.goto(URL); await page.evaluate(p => localStorage.setItem('scree-prefs', JSON.stringify(p)), prefs); await page.reload();
+  await page.waitForSelector('#menu button');
+  page.shot = async n => { if (shots) await page.screenshot({ path: path.join(shots, `${name}-${n}.png`) }); };
+  return page;
+}
+const state = page => page.evaluate(() => {
+  const bad = [], t = document.getElementById('title').textContent;
+  if (document.documentElement.scrollHeight > innerHeight + 1) bad.push(`${t}: page scrolls`);
+  const seen = e => e.getClientRects().length;
+  for (const e of document.querySelectorAll('#menu button,.lane,#words,#road div,.top b,h1')) if (seen(e) && (e.scrollHeight > e.clientHeight + 3 || e.scrollWidth > e.clientWidth + 2)) bad.push(`${t}: clipped "${e.textContent.trim().slice(0, 45)}"`);
+  const art = document.querySelector('#race:not([hidden]) canvas,#scene:not([hidden]) canvas').getBoundingClientRect(); const cv = [...document.querySelectorAll('canvas')].find(seen), sx = art.width / cv.width, sy = art.height / cv.height; if (Math.abs(sx / sy - 1) > .06) bad.push(`${t}: picture stretched ${sx.toFixed(2)} by ${sy.toFixed(2)}`);
+  if (art.height < 90) bad.push(`${t}: picture only ${Math.round(art.height)} high`);
+  return { t, bad, text: document.getElementById('text').textContent, sel: [...document.querySelectorAll('#menu button')].findIndex(b => b.classList.contains('sel')),
+    items: [...document.querySelectorAll('#menu button')].map((b, i) => ({ i, off: b.disabled, label: b.querySelector('b').textContent, all: b.textContent })) };
+});
+async function settled(page) { await page.waitForFunction(() => [...document.querySelectorAll('#menu button')].some(b => !b.disabled), null, { timeout: 8000 }); return state(page); }
+async function press(page, name, s, want) {
+  let n = 0;
+  while ((await page.evaluate(() => document.querySelector('#menu button.sel')?.dataset.id)) !== (await page.evaluate(i => document.querySelectorAll('#menu button')[i].dataset.id, want.i))) { await page.keyboard.press('Space', { delay: 5 }); await page.waitForTimeout(55); if (++n > 15) throw new Error(`${name}: cannot reach ${want.label}`); }
+  await page.keyboard.press('Enter', { delay: 5 }); await page.waitForTimeout(55); return n + 1;
+}
+async function season(browser, name, size, level, greedy, end) {
+  const page = await open(browser, name, size); let presses = 0, racing = 0, shotOf = {};
+  for (let k = 0; k < 400; k++) {
+    const s = await settled(page), on = s.items.filter(x => !x.off); s.bad.forEach(b => failures.add(`${name}: ${b}`));
+    const key = on.some(x => x.label === 'More') ? `race-${s.t}` : s.t; if (!shotOf[key]) { shotOf[key] = 1; await page.shot(String(Object.keys(shotOf).length).padStart(2, '0')); }
+    if (on[0].label === 'The end') { report.push(`${name}: "${s.t}" in ${presses} presses, ${racing} of them racing`); await press(page, name, s, on[0]); break; }
+    const f = re => on.find(x => re.test(x.label)); let w;
+    if (f(/^More$/)) { const safe = on.filter(x => !/YOU/.test(x.all)); w = [/^Floor/, /^Drive/, /^Chicken/, /^Creep/].map(r => safe.find(x => r.test(x.label))).find(Boolean) || on[0]; const n = await press(page, name, s, w); presses += n; racing += n; continue; }
+    w = f(greedy ? /Take the job|Let her/ : /Refuse|Tell her/) || f(new RegExp(`^${level}`)) || f(end) || f(greedy ? /Muffler|coop/ : /medicine/) || f(/Pay the King lots/) || f(/^Pay the King$/) || f(/New season|Carry on|Start|Go to|Keep driving/) || on[0];
+    presses += await press(page, name, s, w);
+  }
+  const s = await settled(page); ok(/Endings found: 1/.test(s.text), `${name}: ending was not recorded (${s.text})`);
+  await page.context().close();
+}
+async function oneSwitch(browser) {
+  const page = await open(browser, 'one-switch', [1280, 720], false, { scan: { mode: 'auto', interval: 1000 } });
+  await page.waitForTimeout(1200); const a = (await state(page)).sel; await page.waitForTimeout(1000); const b = (await state(page)).sel;
+  ok(a === 0 && b === 1, `one-switch: highlight went ${a} then ${b}`);
+  await page.keyboard.press('Space', { delay: 30 }); await page.waitForTimeout(1500); ok((await state(page)).sel === b, 'one-switch: Space did not pause'); await page.shot('paused');
+  await page.keyboard.press('Space', { delay: 30 }); await page.waitForTimeout(1300); ok((await state(page)).sel !== b, 'one-switch: Space did not resume');
+  await page.context().close();
+}
+async function motion(browser) {
+  const page = await open(browser, 'motion', [1280, 720], true);
+  const go = async re => { const s = await settled(page); return press(page, 'motion', s, s.items.find(x => re.test(x.label))); };
+  for (const r of [/New/, /Wild/, /Carry/, /Carry/, /Carry/, /Start/]) await go(r);
+  await go(/Floor/); await page.waitForTimeout(250); await page.shot('moving');
+  // Leaving mid-turn and coming back must keep the turn that was chosen.
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('scree-run')).race.leg); ok(saved === 1, `motion: saved leg ${saved}`);
+  await page.reload(); await go(/Carry on/); ok(/Back in the race/.test((await settled(page)).text), 'motion: did not come back to the race');
+  await go(/Floor/); await page.waitForFunction(() => /Here it comes/.test(document.getElementById('text').textContent)); await page.waitForTimeout(430); await page.shot('pounce'); // Whoever is marked loudest must be the one it grabs.
+  const marked = await page.evaluate(() => document.querySelector('.lane.loud b').textContent);
+  await page.waitForFunction(() => /grabbed/.test(document.getElementById('text').textContent)); const news = await page.textContent('#text');
+  ok(new RegExp(`grabbed (the )?${marked}!`, 'i').test(news), `motion: ${marked} was marked loudest, but: ${news}`); await page.waitForTimeout(400); await page.shot('drag');
+  await go(/More/); await go(/Hear the race/); await page.shot('hear'); await go(/Know your/); const s = await settled(page); s.bad.forEach(b => failures.add(`motion: ${b}`)); await page.shot('who');
+  await go(/Settings/); await go(/Speech/); ok(/Speech: on/.test((await settled(page)).items.map(x => x.label).join()), 'motion: speech did not turn on'); await page.shot('settings');
+  await go(/Credits/); ok(/Forgotten Runes/.test(await page.textContent('#text')), 'credits: characters missing'); await page.shot('credits1');
+  await go(/Carry on/); ok(/Zsky.*CC BY 4\.0/.test(await page.textContent('#text')), 'credits: karts missing'); await page.shot('credits2'); await go(/Back/);
+  await page.addScriptTag({ path: axe }); const r = await page.evaluate(() => axe.run(document)); r.violations.forEach(v => failures.add(`axe: ${v.id} ${v.nodes[0].html.slice(0, 80)}`));
+  await go(/Done/); await settled(page); const q = await page.evaluate(() => axe.run(document)); q.violations.forEach(v => failures.add(`axe race: ${v.id} ${v.nodes[0].html.slice(0, 80)}`));
+  await page.context().close();
+}
+(async () => {
+  const server = spawn(process.execPath, [path.join(__dirname, 'serve.cjs'), PORT], { stdio: 'ignore' }); let browser;
+  try {
+    await new Promise(r => setTimeout(r, 500)); browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' })); // installed Chrome, hidden, with a throwaway profile
+    const jobs = [season(browser, 'kind', [1280, 720], 'Wild', false, /Keep driving/), season(browser, 'greedy', [1024, 640], 'Gentle', true, /Take the King's chair|Go home/), season(browser, 'phone', [390, 844], 'Gentle', false, /Go home/), season(browser, 'large', [1920, 1080], 'Gentle', false, /Take the King's chair/), oneSwitch(browser), motion(browser)];
+    for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') failures.add(String(r.reason.message).slice(0, 300));
+  } finally { if (browser) await browser.close(); server.kill(); }
+  console.log(report.join('\n')); console.log(failures.size ? `FAILED\n- ${[...failures].join('\n- ')}` : 'All browser checks passed'); process.exitCode = failures.size ? 1 : 0;
+})();

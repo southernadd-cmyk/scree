@@ -1,0 +1,64 @@
+@font-face{font-family:Lexend;src:url(assets/Lexend.woff2);font-weight:100 900}
+@font-face{font-family:Toadstool;src:url(assets/Toadstool.ttf)}
+*{box-sizing:border-box;margin:0}
+:root{--bg:#17131f;--panel:#2a2137;--edge:#0c0911;--lit:#5d4d78;--text:#f6f0e4;--dim:#d3c8e2;--hot:#ffcf3f;--bad:#ff8a73}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:clamp(13px,2.15vh,21px)/1.35 Lexend,system-ui,sans-serif}
+#game{height:100dvh;padding:1.2vh 14px;display:flex;flex-direction:column;gap:1vh}
+canvas{image-rendering:pixelated;display:block;width:100%;height:100%}
+header{display:flex;align-items:center;gap:24px;min-height:2.2em}
+h1{font:400 1.75em/1.1 Toadstool,Lexend,sans-serif;color:var(--hot);white-space:nowrap}
+#purse{color:var(--dim)}
+#hunger{flex:1;display:flex;align-items:center;gap:10px}
+#hbar{flex:1;display:flex;gap:3px;height:1.3em;position:relative}
+#hbar i{flex:1;background:var(--panel);box-shadow:inset 0 0 0 2px var(--lit)}
+#hbar i.on{background:#d9483b;box-shadow:inset 0 3px 0 #ff8a73}
+/* Metal plates with pixel corners: every panel and button is cut the same way. */
+.plate,#road div,#menu button,#words{--c:4px;background:var(--panel);box-shadow:inset 0 3px 0 var(--lit),inset 0 -3px 0 var(--edge);clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,calc(100% - var(--c)) var(--c),100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,var(--c) calc(100% - var(--c)),0 calc(100% - var(--c)),0 var(--c),var(--c) var(--c))}
+#race{flex:1;min-height:0;display:flex;flex-direction:column;gap:1vh}
+#road{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px}
+#road div{padding:.4em .8em}
+#road div:first-child{background:#46386010;background:#463860}
+#road small{display:block;color:var(--dim);font-size:.88em}
+#scene,#track{overflow:hidden}
+#track{flex:1;min-height:0;display:grid;grid-template-columns:minmax(200px,24%) 1fr}
+#track canvas{min-height:0;min-width:0}
+#lanes{display:grid;grid-auto-rows:1fr;min-height:0}
+.lane{padding:0 .7em;display:flex;flex-direction:column;justify-content:center;line-height:1.2;background:#231b2f;border-bottom:2px solid var(--edge);min-height:0;overflow:hidden}
+.lane.you{background:#46371a}
+.lane .top{display:flex;justify-content:space-between;gap:8px}
+.lane .top b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.noise{white-space:nowrap;color:var(--dim)}
+.lane.loud .noise{color:#1a1420;background:var(--bad);padding:0 .4em;font-weight:700}
+.plan{font-size:.85em;color:var(--dim)}
+.plan.at-you{color:var(--bad);font-weight:600}
+#scene{flex:1;min-height:0}
+#words{padding:.7em 1.1em;min-height:3.4em;display:flex;align-items:center}
+#text{font-size:1.12em;max-width:75em}
+#game[data-screen=race] #words{min-height:2.6em;padding:.35em 1.1em}
+#words.alarm #text{color:var(--bad);font-weight:700}
+#menu{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}
+#menu.many{grid-auto-flow:row;grid-template-columns:repeat(4,1fr)}
+#menu button{font:inherit;color:var(--text);border:0;padding:.6em .8em .7em;text-align:left;cursor:pointer;min-height:3.4em}
+#menu button b{display:block;font-size:1.15em;line-height:1.2}
+#menu button span{display:block;color:var(--dim);font-size:.93em}
+#menu button .hit{color:var(--bad);font-weight:700}
+#menu button.sel{background:var(--mark,#ffcf3f);color:#17131f;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 7px #17131f;outline:0}
+#menu button.sel span{color:#17131f}
+#menu button:focus{outline:0}
+#menu button:disabled{background:#1d1726;color:#a99dbb;cursor:default}
+#menu button:disabled span{color:#a99dbb}
+#game.braked #menu button.sel{background:#fff}
+#help{color:var(--dim);font-size:.85em;min-height:1.3em}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body.large{font-size:clamp(15px,2.5vh,25px)}
+body.contrast{--bg:#000;--panel:#000;--lit:#fff;--dim:#fff;--edge:#fff}
+#menu button:only-child{grid-column:1/-1}
+@media (max-width:760px){
+  header{flex-wrap:wrap;gap:4px 14px}#purse{font-size:.85em}#hunger{flex-basis:100%;font-size:.85em}
+  #road{font-size:.78em;gap:4px}#road div{padding:.4em .6em}#road small{display:none}
+  #track{grid-template-columns:49% 1fr}.lane{font-size:.76em;padding:0 .5em}.plan{font-size:.95em;line-height:1.1}
+  #menu,#menu.many{grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:6px;font-size:.86em}#menu button{padding:.35em .6em;min-height:0}
+  #game[data-screen=race] #text{font-size:.9em}
+}
