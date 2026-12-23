@@ -5,7 +5,9 @@
 - Goblin Town, its street races, Manticore Valley and Obsidian City come from the Forgotten Runes world. The characters' names here, and the story, are our own.
 - **Karts** (`assets/karts.png`, `assets/source/karts`): Modular Karts by Zsky, https://www.patreon.com/Zsky, from https://opengameart.org/content/modular-karts. Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Changed: rendered side-on and reduced to small pixel sprites by `tools/build_karts.py`.
 - **Loop and track** (`assets/karts.png`, `assets/source/track`): Modular Racetrack by Keith at Fertile Soil Productions, https://opengameart.org/content/modular-racetrack-3d-models. Licence: CC0.
-- Places and chickens are our own, drawn in `js/art.mjs`.
+- **3D models file** (`assets/models.bin`): the karts and track above, recoloured and packed by `tools/build_models.py`, under the same licences.
+- **3D engine** (`vendor/three`): three.js r170, MIT licence, `vendor/three/LICENSE`.
+- Places and chickens are our own, drawn in `js/art3d.mjs` and `js/art.mjs`.
 - Lettering: Lexend (SIL Open Font License, `assets/Lexend-OFL.txt`) and Toadstool (our own). Scanning, speech, saves and the hub bridge come from The Swamp Gate.
 
 This is a fan-made game. It is not made or endorsed by Magic Machine.

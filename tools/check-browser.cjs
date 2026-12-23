@@ -4,6 +4,7 @@
 const path = require('path'), { spawn } = require('child_process'), { createRequire } = require('module');
 const from = createRequire(path.resolve(process.argv[3] || path.join(__dirname, '../../switch'), 'x.js'));
 const { chromium } = from('playwright'), axe = from.resolve('axe-core/axe.min.js'), shots = process.argv[2];
+const GPU = ['--ignore-gpu-blocklist', '--enable-gpu']; // draw with the graphics card when there is one
 const PORT = 8158, URL = `http://localhost:${PORT}/`, failures = new Set(), report = [];
 const ok = (c, m) => { if (!c) failures.add(m); };
 
@@ -27,14 +28,16 @@ const state = page => page.evaluate(() => {
   return { t, bad, text: document.getElementById('text').textContent, sel: [...document.querySelectorAll('#menu button')].findIndex(b => b.classList.contains('sel')),
     items: [...document.querySelectorAll('#menu button')].map((b, i) => ({ i, off: b.disabled, label: b.querySelector('b').textContent, all: b.textContent })) };
 });
-async function settled(page) { await page.waitForFunction(() => [...document.querySelectorAll('#menu button')].some(b => !b.disabled), null, { timeout: 8000 }); return state(page); }
+async function settled(page) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r)))); // let the layout finish
+  await page.waitForFunction(() => [...document.querySelectorAll('#menu button')].some(b => !b.disabled), null, { timeout: 8000 }); return state(page); }
 async function press(page, name, s, want) {
   let n = 0;
   while ((await page.evaluate(() => document.querySelector('#menu button.sel')?.dataset.id)) !== (await page.evaluate(i => document.querySelectorAll('#menu button')[i].dataset.id, want.i))) { await page.keyboard.press('Space', { delay: 5 }); await page.waitForTimeout(55); if (++n > 15) throw new Error(`${name}: cannot reach ${want.label}`); }
   await page.keyboard.press('Enter', { delay: 5 }); await page.waitForTimeout(55); return n + 1;
 }
 async function season(browser, name, size, level, greedy, end) {
-  const page = await open(browser, name, size); let presses = 0, racing = 0, shotOf = {};
+  const flat = name === 'greedy', page = await open(browser, name, size, false, { flat }); // one season in the flat pictures
+  ok(await page.evaluate(() => document.getElementById('game').classList.contains('flat')) === flat, `${name}: wrong kind of pictures`); let presses = 0, racing = 0, shotOf = {};
   for (let k = 0; k < 400; k++) {
     const s = await settled(page), on = s.items.filter(x => !x.off); s.bad.forEach(b => failures.add(`${name}: ${b}`));
     const key = on.some(x => x.label === 'More') ? `race-${s.t}` : s.t; if (!shotOf[key]) { shotOf[key] = 1; await page.shot(String(Object.keys(shotOf).length).padStart(2, '0')); }
@@ -46,6 +49,15 @@ async function season(browser, name, size, level, greedy, end) {
   }
   const s = await settled(page); ok(/Endings found: 1/.test(s.text), `${name}: ending was not recorded (${s.text})`);
   await page.context().close();
+}
+// A computer that cannot do 3D must get the flat pictures and still play.
+async function without3D(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }), page = await ctx.newPage();
+  page.on('pageerror', e => failures.add(`no 3D: ${e.message}`));
+  await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : get.call(this, kind, ...a); }; });
+  await page.goto(URL); await page.waitForSelector('#menu button');
+  for (const r of [/New/, /Gentle/, /Carry/, /Carry/, /Carry/, /Start/, /Drive/]) { const s = await settled(page); s.bad.forEach(b => failures.add(`no 3D: ${b}`)); await press(page, 'no 3D', s, s.items.find(x => r.test(x.label))); }
+  await settled(page); ok(await page.evaluate(() => document.getElementById('game').classList.contains('flat') && document.querySelectorAll('.lane').length === 6), 'no 3D: flat race did not show'); await ctx.close();
 }
 async function oneSwitch(browser) {
   const page = await open(browser, 'one-switch', [1280, 720], false, { scan: { mode: 'auto', interval: 1000 } });
@@ -69,6 +81,7 @@ async function motion(browser) {
   ok(new RegExp(`grabbed (the )?${marked}!`, 'i').test(news), `motion: ${marked} was marked loudest, but: ${news}`); await page.waitForTimeout(400); await page.shot('drag');
   await go(/More/); await go(/Hear the race/); await page.shot('hear'); await go(/Know your/); const s = await settled(page); s.bad.forEach(b => failures.add(`motion: ${b}`)); await page.shot('who');
   await go(/Settings/); await go(/Speech/); ok(/Speech: on/.test((await settled(page)).items.map(x => x.label).join()), 'motion: speech did not turn on'); await page.shot('settings');
+  await go(/3D pictures/); ok(await page.evaluate(() => document.getElementById('game').classList.contains('flat')), 'motion: pictures did not turn flat'); await go(/Flat pictures/); ok(!(await page.evaluate(() => document.getElementById('game').classList.contains('flat'))), 'motion: pictures did not turn 3D');
   await go(/Credits/); ok(/Forgotten Runes/.test(await page.textContent('#text')), 'credits: characters missing'); await page.shot('credits1');
   await go(/Carry on/); ok(/Zsky.*CC BY 4\.0/.test(await page.textContent('#text')), 'credits: karts missing'); await page.shot('credits2'); await go(/Back/);
   await page.addScriptTag({ path: axe }); const r = await page.evaluate(() => axe.run(document)); r.violations.forEach(v => failures.add(`axe: ${v.id} ${v.nodes[0].html.slice(0, 80)}`));
@@ -78,8 +91,8 @@ async function motion(browser) {
 (async () => {
   const server = spawn(process.execPath, [path.join(__dirname, 'serve.cjs'), PORT], { stdio: 'ignore' }); let browser;
   try {
-    await new Promise(r => setTimeout(r, 500)); browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' })); // installed Chrome, hidden, with a throwaway profile
-    const jobs = [season(browser, 'kind', [1280, 720], 'Wild', false, /Keep driving/), season(browser, 'greedy', [1024, 640], 'Gentle', true, /Take the King's chair|Go home/), season(browser, 'phone', [390, 844], 'Gentle', false, /Go home/), season(browser, 'large', [1920, 1080], 'Gentle', false, /Take the King's chair/), oneSwitch(browser), motion(browser)];
+    await new Promise(r => setTimeout(r, 500)); browser = await chromium.launch({ args: GPU }).catch(() => chromium.launch({ channel: 'chrome', args: GPU })); // installed Chrome, hidden, with a throwaway profile
+    const jobs = [season(browser, 'kind', [1280, 720], 'Wild', false, /Keep driving/), season(browser, 'greedy', [1024, 640], 'Gentle', true, /Take the King's chair|Go home/), season(browser, 'phone', [390, 844], 'Gentle', false, /Go home/), season(browser, 'large', [1920, 1080], 'Gentle', false, /Take the King's chair/), oneSwitch(browser), motion(browser), without3D(browser)];
     for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') failures.add(String(r.reason.message).slice(0, 300));
   } finally { if (browser) await browser.close(); server.kill(); }
   console.log(report.join('\n')); console.log(failures.size ? `FAILED\n- ${[...failures].join('\n- ')}` : 'All browser checks passed'); process.exitCode = failures.size ? 1 : 0;

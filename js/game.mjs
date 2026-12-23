@@ -1,7 +1,9 @@
 import { step, CHOICES, ROADS, RIVALS, TUNE, canChoose, rivalPlan, trickTarget, effect, loudest, standings } from '../rules.mjs';
 import * as S from '../season.mjs';
 import * as T from './story.mjs';
-import * as A from './art.mjs';
+import * as A from './art.mjs'; // the flat pictures, for computers without 3D or players who prefer them
+import { CAST } from './cast.mjs';
+let D3 = null;
 
 const $ = id => document.getElementById(id);
 const nameOf = id => id === 'you' ? 'you' : id === 'king' ? 'the King' : id === 'lich' ? 'the Marquis' : RIVALS.find(r => r.id === id).name;
@@ -14,8 +16,9 @@ const store = GameStore.createStore(GameStore.profileFrom(location.search, windo
 const saved = store.read('prefs') || {};
 const scanPrefs = { ...ScanCore.defaultPrefs(), ...saved.scan };
 const voice = { enabled: false, voiceName: null, voiceIndex: 0, rate: 1, pitch: 1, volume: 1, ...saved.voice };
+let flatArt = saved.flat === true;
 let level = saved.level === 'wild' ? 'wild' : 'gentle';
-const savePrefs = () => store.write('prefs', { scan: scanPrefs, voice, level });
+const savePrefs = () => store.write('prefs', { scan: scanPrefs, voice, level, flat: flatArt });
 const synth = window.speechSynthesis;
 const speech = GameSpeech.createSpeech(voice, {
   synth, Utterance: window.SpeechSynthesisUtterance, setTimer: (f, ms) => setTimeout(f, ms), clearTimer: t => clearTimeout(t),
@@ -70,9 +73,13 @@ function menu(items, { say = '', first = null } = {}) {
 let run = null, race = null, screen = 'title', scene = null, view = null, ghost = null;
 const save = () => store.write('run', run);
 const go = (at, more = {}) => { Object.assign(run, { at, i: 0 }, more); save(); SCREENS[at](); };
+const in3D = () => !flatArt && D3 && D3.working();
 function redraw() {
-  if (screen === 'race' && view) A.drawRace(A.fit($('raceArt'), 6 * 33), { ...view, ghost });
-  else if (scene) A.drawScene(A.fit($('sceneArt'), 104), scene);
+  const deep = in3D(), race3 = screen === 'race' && view; $('game').classList.toggle('flat', !deep);
+  if (race3) {
+    for (const c of view.cars) { const e = document.querySelector(`.lane.${c.id} .way i`); if (e) e.style.width = `${Math.min(100, c.pos / view.finish * 100)}%`; }
+    if (deep) D3.drawRace($('raceArt'), { ...view, ghost }); else A.drawRace(A.fit($('raceArt'), 6 * 33), { ...view, ghost });
+  } else if (scene) { if (deep) D3.drawScene($('sceneArt'), scene); else A.drawScene(A.fit($('sceneArt'), 104), scene); }
 }
 const watch = new ResizeObserver(() => redraw()); for (const id of ['scene', 'track']) watch.observe($(id));
 
@@ -208,9 +215,10 @@ function settings(back, keep = null) {
     row('mode', auto ? 'One switch' : 'Two switches', auto ? 'The highlight moves by itself' : 'Space moves, Enter chooses', () => { scanPrefs.mode = auto ? 'manual' : 'auto'; }),
     row('speed', `Speed: ${scanPrefs.interval / 1000} seconds`, 'For one switch', () => { scanPrefs.interval = scanPrefs.interval >= 5000 ? 1000 : scanPrefs.interval + 1000; }),
     row('voice', `Speech: ${voice.enabled ? 'on' : 'off'}`, 'Reads everything aloud', () => { voice.enabled = !voice.enabled; }),
+    D3 && row('art', flatArt ? 'Flat pictures' : '3D pictures', flatArt ? 'Simple side view' : 'Flat is simpler to see', () => { flatArt = !flatArt; }),
     { id: 'credits', label: 'Credits', note: 'Who made the art', activate: () => credits(back) },
     { id: 'back', label: 'Done', activate: back },
-  ], { first: keep, say: keep ? '' : 'Settings.' });
+  ].filter(Boolean), { first: keep, say: keep ? '' : 'Settings.' });
 }
 function credits(back, page = 0) {
   const p = T.CREDITS[page], last = page === T.CREDITS.length - 1;
@@ -224,18 +232,20 @@ function planText(id) {
   const p = rivalPlan(race, id), at = p === 'trick' || p === 'paid' ? trickTarget(race, id) : null;
   return { text: p === 'trick' ? `Will throw a chicken at ${nameOf(at)}` : p === 'paid' ? `Will pay for a chicken at ${nameOf(at)}` : `Will ${LABEL[p].toLowerCase()}`, you: at === 'you' };
 }
+const face = id => { const [x, y, w] = CAST[`${id}-front`]; return `<span class="face" aria-hidden="true"><i style="width:${w}px;background-position:-${x}px -${y}px"></i></span>`; };
 function board(s, { plans = true, hunger = s.hunger, leg = s.leg } = {}) {
   const max = s.t.hungerMax, loud = loudest(s.cars), you = s.cars[0];
   $('hbar').replaceChildren(...Array.from({ length: max }, (_, i) => { const e = document.createElement('i'); if (i < hunger) e.className = 'on'; return e; }));
   $('htext').textContent = `${Math.min(hunger, max)} of ${max}`;
   $('road').innerHTML = [0, 1, 2].map(i => { const k = ROADS[s.road[leg + i]]; return `<div><b>${['Now', 'Next', 'Then'][i]}: ${k ? k.name : 'the end'}</b><small>${k ? k.note : '&nbsp;'}</small></div>`; }).join('');
-  $('lanes').innerHTML = s.cars.map(c => {
+  // Same order as the track: you are at the bottom, nearest.
+  $('lanes').innerHTML = [...s.cars].reverse().map(c => {
     const p = c.id !== 'you' && plans ? planText(c.id) : null, isLoud = c.id === loud.id && c.noise > 0;
     const sub = c.id === 'you' ? [s.t.chickens ? `Chickens ${you.chickens}` : '', you.damage ? `top speed -${you.damage}` : ''].filter(Boolean).join(', ') || 'Rivet' : p ? p.text : '&nbsp;';
-    return `<div class="lane ${c.id} ${isLoud ? 'loud' : ''}"><div class="top"><b>${c.id === 'you' ? 'You' : cap(nameOf(c.id).replace('the ', ''))}</b><span class="noise">${isLoud ? 'Loudest ' : 'Noise '}${c.noise}</span></div><div class="plan ${p && p.you ? 'at-you' : ''}">${sub}</div></div>`;
+    return `<div class="lane ${c.id} ${isLoud ? 'loud' : ''}">${face(c.id)}<div class="top"><b>${c.id === 'you' ? 'You' : cap(nameOf(c.id).replace('the ', ''))}</b><span class="noise">${isLoud ? 'Loudest ' : 'Noise '}${c.noise}</span></div><div class="plan ${p && p.you ? 'at-you' : ''}">${sub}</div><div class="way"><i></i></div></div>`;
   }).join('');
 }
-const look = (s, extra = {}) => ({ race: S.RACES[run.season.race].id, finish: s.t.finish, kind: s.road[Math.min(s.leg, s.road.length - 1)], cars: s.cars.map(c => ({ id: c.id, pos: c.pos })), rider: run.season.rides ? 'midge' : null, ...extra });
+const look = (s, extra = {}) => ({ race: S.RACES[run.season.race].id, finish: s.t.finish, kind: s.road[Math.min(s.leg, s.road.length - 1)], cars: s.cars.map(c => ({ id: c.id, pos: c.pos })), rider: run.season.rides ? 'midge' : null, loud: loudest(s.cars).noise ? loudest(s.cars).id : null, ...extra });
 
 function tell(text, alarm = false) { $('text').textContent = text; $('words').classList.toggle('alarm', alarm); }
 function turn(news) {
@@ -283,7 +293,7 @@ async function play(choice) {
   const before = race, o = step(race, choice), after = o.state;
   run.race = after; save(); // saved first, so leaving mid-animation loses nothing
   scan.open([]); [...$('menu').children].forEach(b => { b.disabled = true; }); speech.cancel(); ghost = null;
-  const start = Object.fromEntries(before.cars.map(c => [c.id, c.pos])), base = look(before);
+  const start = Object.fromEntries(before.cars.map(c => [c.id, c.pos])), base = look(before, { loud: null }), close = still() ? 0 : 1;
   tell(`${LABEL[choice]}!`);
   const birds = o.throws.map(t => ({ ...t, k: 0 }));
   await tween(650, k => { view = { ...base, bump: k < 1, cars: before.cars.map(c => ({ id: c.id, pos: start[c.id] + (o.reached[c.id] - start[c.id]) * ease(k) })) }; });
@@ -296,8 +306,8 @@ async function play(choice) {
     const lane = after.cars.findIndex(c => c.id === o.caught), from = o.reached[o.caught], to = after.cars[lane].pos;
     board({ ...before, cars: before.cars.map(c => ({ ...c, pos: o.reached[c.id], noise: o.heard[c.id] })) }, { plans: false, hunger: before.t.hungerMax });
     tell('Here it comes...', true);
-    await tween(480, k => { view = { ...base, cars: there, beast: { lane, pos: from + (1 - k) * 7, lift: Math.sin(k * Math.PI) * 26 } }; });
-    await tween(560, k => { const pos = from + (to - from) * ease(k); view = { ...base, cars: there.map(c => c.id === o.caught ? { id: c.id, pos } : c), beast: { lane, pos: pos + 1, lift: 0 } }; });
+    await tween(480, k => { view = { ...base, cars: there, beast: { lane, pos: from + (1 - k) * 7, lift: Math.sin(k * Math.PI) * 26 }, zoom: close * ease(k), loud: o.caught }; });
+    await tween(560, k => { const pos = from + (to - from) * ease(k); view = { ...base, cars: there.map(c => c.id === o.caught ? { id: c.id, pos } : c), beast: { lane, pos: pos + 1, lift: 0 }, zoom: close * (1 - k) }; });
     news.unshift(`The manticore grabbed ${nameOf(o.caught)}!`);
   }
   race = after;
@@ -313,4 +323,5 @@ function finished() {
 
 hub.start();
 await Promise.all([A.ready, document.fonts.ready]);
+try { const m = await import('./art3d.mjs'); await m.start(); D3 = m; } catch (e) { console.info('No 3D here, using flat pictures.', e.message); }
 SCREENS.title();

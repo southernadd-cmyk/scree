@@ -1,7 +1,8 @@
 // All the drawing. Pixel art on small canvases, scaled up. Places and chickens are drawn here in code.
 import { CAST } from './cast.mjs';
 import { KARTS } from './karts.mjs';
-const sheet = new Image(), karts = new Image();
+export const sheet = new Image();
+const karts = new Image();
 const load = (img, file) => new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = new URL(`../assets/${file}`, import.meta.url).href; });
 export const ready = Promise.all([load(sheet, 'cast.png'), load(karts, 'karts.png')]);
 
@@ -31,7 +32,7 @@ export function car(g, id, x, base, bump = 0, riders = [id]) {
   g.drawImage(karts, kx, ky, w, h, L, y, w, h);
   if (id === 'king') for (let i = 0; i < 4; i++) box(g, '#ffd84a', L + 27 + i * 3, y + 3 - (i % 2), 2, 3);
 }
-function chicken(g, x, y, flap) {
+export function chicken(g, x, y, flap) {
   box(g, '#1a1420', x - 1, y - 1, 10, 8); box(g, '#fff8ea', x, y, 7, 5); box(g, '#fff8ea', x + 5, y - 3, 3, 4);
   box(g, '#e03b3b', x + 5, y - 4, 2, 1); box(g, '#ffae2b', x + 8, y - 1, 2, 1); box(g, '#1a1420', x + 6, y - 2, 1, 1);
   box(g, '#d8cbb8', x + 1, y + (flap ? -2 : 2), 4, 2);
@@ -60,7 +61,7 @@ export function drawRace({ g, w: W, h: H }, v) {
   const fx = spot(W, v.finish, v.finish) + 19;
   for (let y = 0; y < H; y += 4) for (let i = 0; i < 3; i++) box(g, ((y / 4 + i) & 1) ? '#f6f0e4' : '#1a1420', fx + i * 4, y, 4, 4);
   const X = {}, Y = {};
-  v.cars.forEach((k, i) => { X[k.id] = spot(W, k.pos, v.finish); Y[k.id] = (i + 1) * laneH - 2; });
+  v.cars.forEach((k, i) => { X[k.id] = spot(W, k.pos, v.finish); Y[k.id] = (n - i) * laneH - 2; });
   for (let i = 0; i < n; i++) for (let p = 0; p <= v.finish; p++) box(g, '#ffffff30', spot(W, p, v.finish), (i + 1) * laneH - 2, 1, 2);
   if (v.ghost != null) {
     const x = Math.round(spot(W, v.ghost, v.finish)), y = Y.you;
@@ -71,7 +72,7 @@ export function drawRace({ g, w: W, h: H }, v) {
     const x = X[f.from] + (X[f.to] - X[f.from]) * f.k, y = Y[f.from] + (Y[f.to] - Y[f.from]) * f.k - 22 - Math.sin(f.k * Math.PI) * 14;
     chicken(g, x, y, Math.floor(f.k * 8) & 1);
   }
-  if (v.beast) { const [w, h] = size('manticore'); sprite(g, 'manticore', spot(W, v.beast.pos, v.finish) - w / 2 + 14, (v.beast.lane + 1) * laneH - h - v.beast.lift); }
+  if (v.beast) { const [w, h] = size('manticore'); sprite(g, 'manticore', spot(W, v.beast.pos, v.finish) - w / 2 + 14, (n - v.beast.lane) * laneH - h - v.beast.lift); }
 }
 
 // ---- Story places ----

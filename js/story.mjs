@@ -55,6 +55,6 @@ export const HINTS = {
 
 export const CREDITS = [
   { place: 'street', who: ['tozz', 'you', 'midge'], text: 'Characters: Forgotten Runes Wizard\'s Cult, by Magic Machine, used for non-commercial play. This is a fan-made game. Magic Machine did not make or endorse it.' },
-  { place: 'valley', ride: ['you'], text: 'Karts: Modular Karts by Zsky, patreon.com/Zsky, licence CC BY 4.0, redrawn here as pixel art. Race track: Keith at Fertile Soil Productions. Reading letters: Lexend.',
-    say: 'Karts: Modular Karts by Zsky, licence C C BY 4, redrawn here as pixel art. Race track: Keith at Fertile Soil Productions. Reading letters: Lexend.' },
+  { place: 'valley', ride: ['you'], text: 'Karts: Modular Karts by Zsky, patreon.com/Zsky, licence CC BY 4.0, redrawn here as pixel art. Race track: Keith at Fertile Soil Productions. Reading letters: Lexend. 3D: three.js.',
+    say: 'Karts: Modular Karts by Zsky, licence C C BY 4, redrawn here as pixel art. Race track: Keith at Fertile Soil Productions. Reading letters: Lexend. 3D: three.js.' },
 ];

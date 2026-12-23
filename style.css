@@ -33,6 +33,12 @@ h1{font:400 1.75em/1.1 Toadstool,Lexend,sans-serif;color:var(--hot);white-space:
 .lane.loud .noise{color:#1a1420;background:var(--bad);padding:0 .4em;font-weight:700}
 .plan{font-size:.85em;color:var(--dim)}
 .plan.at-you{color:var(--bad);font-weight:600}
+.lane{position:relative}
+#game:not(.flat) .lane{padding-left:58px}
+.face{position:absolute;left:8px;top:50%;width:42px;height:34px;margin-top:-17px;overflow:hidden;display:flex;justify-content:center}
+.face i{flex:none;height:22px;background:url(assets/cast.png);image-rendering:pixelated;transform:scale(1.55);transform-origin:50% 0}
+.way{height:5px;margin-top:4px;background:#0c0911;border-right:4px solid var(--text)}.way i{display:block;height:100%;background:var(--dim)}.lane.you .way i{background:var(--hot)}
+.flat .face,.flat .way{display:none}
 #scene{flex:1;min-height:0}
 #words{padding:.7em 1.1em;min-height:3.4em;display:flex;align-items:center}
 #text{font-size:1.12em;max-width:75em}
@@ -59,6 +65,9 @@ body.contrast{--bg:#000;--panel:#000;--lit:#fff;--dim:#fff;--edge:#fff}
   header{flex-wrap:wrap;gap:4px 14px}#purse{font-size:.85em}#hunger{flex-basis:100%;font-size:.85em}
   #road{font-size:.78em;gap:4px}#road div{padding:.4em .6em}#road small{display:none}
   #track{grid-template-columns:49% 1fr}.lane{font-size:.76em;padding:0 .5em}.plan{font-size:.95em;line-height:1.1}
+  #game:not(.flat) #track{grid-template-columns:1fr;grid-template-rows:1fr auto;gap:4px}
+  #game:not(.flat) #raceArt{order:-1}#game:not(.flat) #lanes{grid-template-columns:1fr 1fr;gap:2px}#game:not(.flat) .lane{padding:.25em .5em}
+  .face{display:none}
   #menu,#menu.many{grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:6px;font-size:.86em}#menu button{padding:.35em .6em;min-height:0}
   #game[data-screen=race] #text{font-size:.9em}
 }
