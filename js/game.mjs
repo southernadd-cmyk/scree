@@ -33,7 +33,7 @@ const scan = ScanCore.createScanner({
   speak: (t, done) => speech.speak(t, done), say: t => speech.speak(t), render: paint, isHidden: () => document.hidden,
 });
 const hub = HubBridge.createBridge(window, scanPrefs, voice, {
-  onSettings() { scan.prefsChanged({ fromHub: true }); instructions(); },
+  onSettings() { if (!voice.enabled) speech.cancel(); scan.prefsChanged({ fromHub: true }); instructions(); },
   onDisplay(d) {
     display = d; document.body.classList.toggle('contrast', !!d.highContrast); document.body.classList.toggle('large', !!d.largeText);
     if (d.highlight) $('menu').style.setProperty('--mark', { yellow: '#ffcf3f', cyan: '#5fe9ff', white: '#ffffff', pink: '#ff9ad5' }[d.highlight]);
