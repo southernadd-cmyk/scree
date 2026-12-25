@@ -38,18 +38,18 @@ const server = http.createServer((q, r) => {
     await send('switch-hub-display-settings-changed', { highContrast: true, largeText: true, reducedMotion: true, highlight: 'cyan' }); await page.waitForTimeout(250); await shot('large-contrast');
     ok(await f.evaluate(() => document.body.classList.contains('contrast') && document.body.classList.contains('large') && document.getElementById('menu').style.getPropertyValue('--mark') === '#5fe9ff'), 'display settings were not used');
     const cut = await f.evaluate(() => { const out = [...document.querySelectorAll('#menu button,.lane,#words,#road div,h1')].filter(e => e.getClientRects().length && (e.scrollHeight > e.clientHeight + 3 || e.scrollWidth > e.clientWidth + 2)).map(e => e.textContent.slice(0, 40)); if (document.documentElement.scrollHeight > innerHeight + 1) out.push('page scrolls'); const h = document.getElementById('raceArt').getBoundingClientRect().height; if (h < 90) out.push(`picture ${h} high`); return out; }); ok(!cut.length, `large text does not fit: ${cut}`);
-    await send('narbe-scan-settings-changed', { autoScan: true, scanInterval: 1000 }); await page.waitForTimeout(100); ok(/Enter: choose\. Space: pause|Parked|Paused/.test(await f.textContent('#help')), 'one-switch scanning from the hub was not used');
+    await send('narbe-scan-settings-changed', { autoScan: true, scanInterval: 1000 }); await page.waitForTimeout(100); ok(/Wait for the highlight, then press your switch to choose|Parked|Paused/.test(await f.textContent('#help')), 'one-switch scanning from the hub was not used');
     await send('narbe-scan-settings-changed', { autoScan: false }); await page.waitForTimeout(100);
     for (const r of [/^More/, /^Leave/, /^Exit game/]) await tap(r);
     await page.waitForTimeout(500); ok(!page.frames().some(x => /\/scree\//.test(x.url())), 'Exit did not go back to the hub'); await shot('back');
     await page.reload(); await card.waitFor(); f = await start(); ok((await labels())[0] === 'Carry on', 'the season was not kept for this player');
-    // Players with their own switches: the words must name what they really press, and pressing it must work.
+    // Players with their own switches: the words must name switch roles independently of their key mapping, and pressing it must work.
     await Promise.all([
-      ['keys', { autoScan: false, nextKey: 'KeyF', selectKey: 'KeyJ', highlight: 'cyan' }, /^F: next\. Hold F: go back\. J: choose\.$/, /^F moves the cyan highlight\. J chooses\. Hold F/],
-      ['clicks', { autoScan: false, nextKey: 'MouseLeft', selectKey: 'MouseRight' }, /^Left click: next\. Hold left click: go back\. Right click: choose\.$/, /^Left click moves the yellow highlight\. Right click chooses/],
-      ['one key', { nextKey: 'KeyF', selectKey: 'KeyJ', autoScan: true, scanInterval: 5000 }, /^J: choose\. F: pause\.$/, /moves by itself\. When it is on what you want, press J\. F pauses it/],
-      ['no pause', { autoScan: true, scanInterval: 5000, spaceBrake: false }, /^Enter: choose\.$/, /press Enter\. There is never/],
-      ['parked', { autoScan: true, scanInterval: 5000, parking: 'auto', selectKey: 'KeyJ', nextKey: 'KeyF' }, /^Parked\. J: start the highlight moving\.$/, /^Press J to start the yellow highlight moving/],
+      ['keys', { autoScan: false, nextKey: 'KeyF', selectKey: 'KeyJ', highlight: 'cyan' }, /^Next switch moves\. Select switch chooses\. Hold Next switch to go back\.$/, /^Next switch moves the cyan highlight\. Select switch chooses\. Hold Next switch/],
+      ['clicks', { autoScan: false, nextKey: 'MouseLeft', selectKey: 'MouseRight' }, /^Next switch moves\. Select switch chooses\. Hold Next switch to go back\.$/, /^Next switch moves the yellow highlight\. Select switch chooses/],
+      ['one key', { nextKey: 'KeyF', selectKey: 'KeyJ', autoScan: true, scanInterval: 5000 }, /^Wait for the highlight, then press your switch to choose\.$/, /moves by itself\. When it is on what you want, press your switch/],
+      ['no pause', { autoScan: true, scanInterval: 5000, spaceBrake: false }, /^Wait for the highlight, then press your switch to choose\.$/, /press your switch\. There is never/],
+      ['parked', { autoScan: true, scanInterval: 5000, parking: 'auto', selectKey: 'KeyJ', nextKey: 'KeyF' }, /^Parked\. Press your switch to start scanning\.$/, /^Press your switch to start the yellow highlight moving/],
     ].map(async ([name, prefs, help, lesson]) => {
       const p = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); p.on('pageerror', e => fails.push(`${name}: ${e.message}`));
       await p.addInitScript(v => { if (!localStorage.getItem('switch-hub-v1')) localStorage.setItem('switch-hub-v1', v); }, JSON.stringify(prefs));
