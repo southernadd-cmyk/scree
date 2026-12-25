@@ -74,7 +74,7 @@ async function byTouch(browser) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }), page = await ctx.newPage(); page.on('pageerror', e => failures.add(`touch: ${e.message}`));
   await page.goto(URL); await page.waitForSelector('#menu button'); const help = () => page.textContent('#help'); ok(await help() === 'Tap what you want.', `touch: the help line says "${await help()}"`);
   await page.locator('#menu [data-id=how]').tap(); await page.waitForTimeout(150); ok(/^Tap what you want\./.test(await page.textContent('#text')), 'touch: the lesson does not say to tap'); if (shots) await page.screenshot({ path: path.join(shots, 'touch-lesson.png') });
-  await page.keyboard.press('Space', { delay: 5 }); ok(/^Space: next/.test(await help()) && /^Space moves/.test(await page.textContent('#text')), 'touch: the words did not change for a switch'); await ctx.close();
+  await page.keyboard.press('Space', { delay: 5 }); ok(/^Next switch moves/.test(await help()) && /^Next switch moves/.test(await page.textContent('#text')), 'touch: the words did not change for a switch'); await ctx.close();
 }
 // Each practice turn must show its own lesson, still there after the highlight has moved.
 async function lessons(browser, bucket) { // straight to the kart, or a wrong answer first

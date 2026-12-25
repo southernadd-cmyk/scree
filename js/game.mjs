@@ -42,7 +42,7 @@ const hub = HubBridge.createBridge(window, scanPrefs, voice, {
 });
 // How this player plays: which switches, scanning or not, or by touch. Read afresh each time, as any of it can change.
 let touch = !hub.embedded && matchMedia('(pointer: coarse)').matches, helpAt = {}, teaching = false;
-const setup = () => ({ auto: scanPrefs.mode === 'auto', brake: scanPrefs.brake, parking: scanPrefs.parking, touch, ...C.switchNames(hub.embedded, () => localStorage.getItem('switch-hub-v1')) });
+const setup = () => ({ auto: scanPrefs.mode === 'auto', brake: scanPrefs.brake, parking: scanPrefs.parking, touch, ...C.switchNames() });
 const howTo = () => C.lessonLine(setup(), display.highlight);
 function instructions() { $('help').textContent = C.helpLine(setup(), helpAt); if (teaching) $('text').textContent = howTo(); }
 const byTouch = yes => { if (touch !== yes) { touch = yes; instructions(); } };
