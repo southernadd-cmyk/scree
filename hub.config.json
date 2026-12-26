@@ -8,6 +8,12 @@
   "image": "cover.webp",
   "standalone": true,
   "profileSaves": 1,
+  "controls": {
+    "oneSwitch": "Wait for the highlight, then press your switch to choose.",
+    "speech": true,
+    "timers": false,
+    "twoSwitch": "Next switch moves. Select switch chooses. Hold Next switch to go back."
+  },
   "hubs": { "switch": true, "benny": false },
   "achievements": [
     {"id": "first-win", "title": "First Over the Line", "description": "Win a race."},
