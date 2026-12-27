@@ -21,3 +21,7 @@ The karts, track and places are 3D (three.js); goblins, chickens and the mantico
 See [CREDITS.md](CREDITS.md). The Forgotten Runes characters are for non-commercial use only, and the karts are by Zsky (CC BY 4.0).
 
 This is a fan-made game. It is not made or endorsed by Magic Machine.
+
+## Licence
+
+The [MIT licence](LICENSE) covers this game's own source code only. The Forgotten Runes characters are not covered by it and are for non-commercial use only. The karts (CC BY 4.0), the fonts and other third-party work keep their own licences: see [CREDITS.md](CREDITS.md).
