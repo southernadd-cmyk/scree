@@ -101,7 +101,16 @@ async function motion(browser) {
   await page.waitForTimeout(430); await page.shot('pounce'); // Whoever is marked loudest must be the one it grabs.
   await page.waitForFunction(() => /grabbed/.test(document.getElementById('text').textContent)); const news = await page.textContent('#text');
   ok(new RegExp(`grabbed (the )?${marked}!`, 'i').test(news), `motion: ${marked} was marked loudest, but: ${news}`); await page.waitForTimeout(400); await page.shot('drag');
-  await go(/More/); await go(/Hear the race/); await page.shot('hear'); await go(/Know your/); const s = await settled(page); s.bad.forEach(b => failures.add(`motion: ${b}`)); await page.shot('who');
+  const distances = await page.evaluate(() => {
+    const r = JSON.parse(localStorage.getItem('scree-run')).race;
+    return r.cars.map(c => ({ left: Math.max(0, r.t.finish - c.pos),
+      shown: document.querySelector('.lane.' + c.id + ' .distance').textContent }));
+  });
+  ok(distances.every(d => d.shown === d.left + ' left'), 'race: remaining distances do not match settled race state');
+  await go(/More/); await go(/Hear the race/);
+  const heard = await page.textContent('#text');
+  ok(distances.every(d => heard.includes(d.left + ' spaces to finish')), 'Hear the race: missing racer distance');
+  await page.shot('hear'); await go(/Know your/); const s = await settled(page); s.bad.forEach(b => failures.add(`motion: ${b}`)); await page.shot('who');
   await go(/Settings/); await go(/Speech/); ok(/Speech: on/.test((await settled(page)).items.map(x => x.label).join()), 'motion: speech did not turn on'); await page.shot('settings');
   await go(/3D pictures/); ok(await page.evaluate(() => document.getElementById('game').classList.contains('flat')), 'motion: pictures did not turn flat'); await go(/Flat pictures/); ok(!(await page.evaluate(() => document.getElementById('game').classList.contains('flat'))), 'motion: pictures did not turn 3D');
   await go(/Credits/); ok(/Forgotten Runes/.test(await page.textContent('#text')), 'credits: characters missing'); await page.shot('credits1');
