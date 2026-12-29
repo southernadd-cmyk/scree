@@ -55,8 +55,8 @@ function paint({ items, index, parked, braked }) {
   if (race && screen === 'race') { ghost = now && now.ghost != null ? now.ghost : null; redraw(); }
   helpAt = { parked, braked }; instructions();
 }
-addEventListener('keydown', e => { if (e.ctrlKey || e.altKey || e.metaKey) return; if (scan.keyDown(e.code, e.repeat)) { e.preventDefault(); byTouch(false); } });
-addEventListener('keyup', e => { if (scan.keyUp(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.ctrlKey || e.altKey || e.metaKey) return; if (scan.keyDown(e.code || (e.key === ' ' ? 'Space' : e.key), e.repeat)) { e.preventDefault(); byTouch(false); } });
+addEventListener('keyup', e => { if (scan.keyUp(e.code || (e.key === ' ' ? 'Space' : e.key))) e.preventDefault(); });
 addEventListener('blur', () => scan.clearKeys());
 document.addEventListener('visibilitychange', () => scan.visibility());
 
@@ -126,7 +126,7 @@ const SCREENS = {
       { id: 'set', label: 'Settings', note: 'Switches and speech', activate: () => settings(SCREENS.title) },
       found > 0 && { id: 'ends', label: 'Endings', note: `${found} of 8 found`, activate: endings },
       hub.embedded && { id: 'exit', label: 'Exit game', note: 'Back to the hub', activate: () => hub.exit() },
-    ].filter(Boolean), { say: `Scree! ${text}` });
+    ].filter(Boolean), { first: scanPrefs.mode === 'manual' ? (ok ? 'on' : 'new') : null, say: `Scree! ${text}` });
   },
   intro() {
     const p = T.INTRO[run.i]; show(p.title, p.text, p);
