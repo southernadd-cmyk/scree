@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRace, step, TUNE, CHOICES, canChoose, loudest, trickTarget, rng, effect, rivalPlan, FIELD } from './rules.mjs';
+import { newRace, step, TUNE, CHOICES, canChoose, loudest, trickTarget, rng, effect, rivalPlan, FIELD, distanceRemaining } from './rules.mjs';
 
 const set = (s, id, o) => ({ ...s, cars: s.cars.map(c => c.id === id ? { ...c, ...o } : c) });
 
@@ -61,3 +61,15 @@ test('each car part does its job, for you only', () => {
   assert.equal(step({ ...s, hunger: 11 }, 'drive').state.cars[0].pos, 12 - 2);
 });
 test('damage and slime never stop a car dead', () => assert.ok(effect('slime', 'floor', { damage: 2 }).move >= 1));
+
+test('remaining distance follows each course and clamps at the finish', () => {
+  let race = newRace(7, { tune: { finish: 16 } });
+  assert.equal(distanceRemaining(race, race.cars[0]), 16);
+  for (const car of race.cars) assert.equal(distanceRemaining(race, car), 16 - car.pos);
+  race = step(race, 'drive').state;
+  assert.equal(distanceRemaining(race, race.cars[0]), 14);
+  assert.equal(distanceRemaining(race, { pos: 15 }), 1);
+  assert.equal(distanceRemaining(race, { pos: 16 }), 0);
+  assert.equal(distanceRemaining(race, { pos: 18 }), 0);
+  assert.equal(distanceRemaining(newRace(7, { tune: { finish: 28 } }), { pos: 17 }), 11);
+});

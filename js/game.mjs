@@ -1,4 +1,4 @@
-import { step, CHOICES, ROADS, RIVALS, TUNE, canChoose, rivalPlan, trickTarget, effect, loudest, standings } from '../rules.mjs';
+import { step, CHOICES, ROADS, RIVALS, TUNE, canChoose, rivalPlan, trickTarget, effect, loudest, standings, distanceRemaining } from '../rules.mjs';
 import * as S from '../season.mjs';
 import * as T from './story.mjs';
 import * as A from './art.mjs'; // the flat pictures, for computers without 3D or players who prefer them
@@ -298,7 +298,8 @@ function board(s, { plans = true, hunger = s.hunger, leg = s.leg } = {}) {
   $('lanes').innerHTML = [...s.cars].reverse().map(c => {
     const p = c.id !== 'you' && plans ? planText(c.id) : null, isLoud = c.id === loud.id && c.noise > 0;
     const sub = c.id === 'you' ? [s.t.chickens ? `Chickens ${you.chickens}` : '', you.damage ? `top speed -${you.damage}` : ''].filter(Boolean).join(', ') || 'Rivet' : p ? p.text : '&nbsp;';
-    return `<div class="lane ${c.id} ${isLoud ? 'loud' : ''}">${face(c.id)}<div class="top"><b>${c.id === 'you' ? 'You' : cap(nameOf(c.id).replace('the ', ''))}</b><span class="noise">${isLoud ? 'Loudest ' : 'Noise '}${c.noise}</span></div><div class="plan ${p && p.you ? 'at-you' : ''}">${sub}</div><div class="way"><i></i></div></div>`;
+    const left = distanceRemaining(s, c);
+    return `<div class="lane ${c.id} ${isLoud ? 'loud' : ''}">${face(c.id)}<div class="top"><b>${c.id === 'you' ? 'You' : cap(nameOf(c.id).replace('the ', ''))}</b><span class="distance" aria-label="${left} spaces to finish">${left} left</span></div><div class="details"><span class="noise">${isLoud ? 'Loudest ' : 'Noise '}${c.noise}</span> <span class="plan ${p && p.you ? 'at-you' : ''}">${sub}</span></div><div class="way"><i></i></div></div>`;
   }).join('');
 }
 const look = (s, extra = {}) => ({ race: lesson ? 'loop' : S.RACES[run.season.race].id, finish: s.t.finish, kind: s.road[Math.min(s.leg, s.road.length - 1)], cars: s.cars.map(c => ({ id: c.id, pos: c.pos })), rider: !lesson && run.season.rides ? 'midge' : null, loud: loudest(s.cars).noise ? loudest(s.cars).id : null, ...extra });
@@ -323,12 +324,17 @@ function turn(news) {
 function more() {
   const back = lesson ? lessonTurn : SCREENS.race;
   const s = lesson ? {} : run.season, j = S.JOBS[s.race], job = j && s.job === j.id ? ` The King's job: ${j.short.toLowerCase()}.` : '';
-  const line = standings(race).map((c, i) => `${nth(i)}, ${nameOf(c.id)}, noise ${c.noise}`).join('. ');
-  const hear = () => { const t = `${line}. Hunger ${race.hunger} of ${race.t.hungerMax}. ${race.cars.slice(1).map(c => `${cap(nameOf(c.id))} ${planText(c.id).text.toLowerCase()}`).join('. ')}.${job}`; tell(t); open('hear', t); };
+  const line = standings(race).map((c, i) => `${nth(i)}, ${nameOf(c.id)}, ${distanceRemaining(race, c)} spaces to finish, noise ${c.noise}`).join('. ');
+  const hear = () => {
+    const t = `${line}. Hunger ${race.hunger} of ${race.t.hungerMax}.${job}`;
+    const plans = race.cars.slice(1).map(c => `${cap(nameOf(c.id))} ${planText(c.id).text.toLowerCase()}`).join('. ');
+    // Rival plans remain visible in their lanes; speech also reads them out.
+    tell(t); open('hear', `${t} ${plans}.`);
+  };
   const who = () => { const t = race.cars.slice(1).map(c => `${cap(nameOf(c.id))}: ${RIVALS.find(r => r.id === c.id).habit}`).join(' '); tell(t); open('who', t); };
   const open = (first, say) => menu([
     { id: 'back', label: 'Back to the race', activate: back },
-    { id: 'hear', label: 'Hear the race', note: 'Places, noise and plans', activate: hear },
+    { id: 'hear', label: 'Hear the race', note: 'Places, distance, noise and plans', activate: hear },
     { id: 'who', label: 'Know your rivals', note: 'What each driver always does', activate: who },
     { id: 'set', label: 'Settings', note: 'Switches and speech', activate: () => settings(back) },
     { id: 'quit', label: 'Leave', note: lesson ? 'Stop the practice lap' : 'Your season is saved', activate: () => lesson ? lessonOver() : SCREENS.title() },
