@@ -59,6 +59,8 @@ const twin = { kob1: 'kob2', kob2: 'kob1' };
 const ranked = cars => cars.map((c, i) => [c, i])
   .sort((a, b) => b[0].pos - a[0].pos || a[0].noise - b[0].noise || a[1] - b[1]).map(x => x[0]);
 export const standings = s => ranked(s.cars);
+// Distance in the same spaces used by the move predictions. Never show a negative distance.
+export const distanceRemaining = (s, car) => Math.max(0, s.t.finish - car.pos);
 // Loudest car; a tie goes to whoever is further ahead, then to grid order.
 export function loudest(cars) {
   let best = null;
