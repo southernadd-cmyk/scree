@@ -35,7 +35,7 @@ async function check(page, race) {
 }
 
 (async () => {
-  const S = await import('../season.mjs');
+  const S = await import('../season.mjs'), R = await import('../rules.mjs');
   const season = S.newSeason(10, 'gentle'), race = S.startRace(season);
   const server = spawn(process.execPath, [path.join(__dirname, 'serve.cjs'), PORT], { stdio: 'ignore' });
   let browser;
@@ -44,8 +44,8 @@ async function check(page, race) {
       if (await fetch(URL).then(r => r.ok).catch(() => false)) break;
       await pause(100);
     }
-    browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
-    for (const [width, height, flat] of [[1280, 720, false], [390, 844, false], [390, 844, true]]) {
+    browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'], ...(process.env.SCREE_CHROMIUM_EXECUTABLE ? { executablePath: process.env.SCREE_CHROMIUM_EXECUTABLE } : {}) });
+    for (const [width, height, flat] of [[1280, 720, false], [853, 426, false], [390, 844, false], [390, 844, true], [1280, 720, true]]) {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
       const page = await ctx.newPage(), errors = [];
       page.on('pageerror', e => errors.push(e.message));
@@ -59,11 +59,24 @@ async function check(page, race) {
       await page.locator('.lane .distance').first().waitFor();
       assert.equal(await page.locator('.lane').count(), race.cars.length);
       await check(page, race);
+      const verifyHUD = async s => {
+        const place = R.standings(s).findIndex(c => c.id === 'you') + 1;
+        assert.equal(await page.locator('#place-number').textContent(), place + ' / ' + s.cars.length);
+        assert.ok(await page.evaluate(() => {
+          const r = id => document.querySelector(id).getBoundingClientRect(), track = r('#track'), art = r('#raceArt'), board = r('#lanes'), controls = r('#menu');
+          return document.documentElement.scrollWidth <= innerWidth + 1 &&
+            document.documentElement.scrollHeight <= innerHeight + 1 &&
+            track.bottom <= r('#words').top + 1 && r('#words').bottom <= controls.top + 1 &&
+            art.height > 90 && (art.right <= board.left + 1 || board.right <= art.left + 1 || art.bottom <= board.top + 1);
+        }), 'Race HUD overlaps or scrolls');
+      };
+      await verifyHUD(race);
       await choose(page, 'drive');
       await page.locator('#menu [data-id="more"]:enabled').waitFor();
       const after = await page.evaluate(() => JSON.parse(localStorage.getItem('scree-run')).race);
       assert.equal(after.leg, 1);
       await check(page, after);
+      await verifyHUD(after);
       await choose(page, 'more');
       await choose(page, 'hear');
       const heard = await page.textContent('#announcer');
