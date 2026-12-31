@@ -10,9 +10,14 @@ Six races, one debt, eight endings. No time limits.
 
 ## How to race
 
-Each turn, drive, floor it, creep to reduce noise or use a chicken to distract a rival. Watch the manticore's hunger and the road ahead: slime, hills, tunnels and wind change the best decision. Race position, noise, distance to finish and the rival plans help you choose; the fastest move is not always the safest.
+Each turn, drive, floor it, creep to reduce noise or use a chicken to distract a rival. Watch the manticore's hunger and the road ahead: slime, hills, tunnels and wind change the best decision. Race position, noise, distance to finish and the rival plans help you choose; the fastest move is not always the safest. The timber-and-brass cockpit keeps the track alongside a place indicator, hunger gauge, the current and next two road sections, and a racer board showing each kart's distance, noise and next plan. The same rules apply in the flat picture view.
 
 Between the six races, spend prize money on kart upgrades, Midge's medicine or the King's debt. The King's offers can earn you money or turn rivals against you. Your season's decisions determine which of eight endings you see. Choose Gentle for an easier start, or Wild for the full racing challenge.
+
+## Season records
+
+After a race, optionally select **Season standings** for personal finishes, total race purses (excluding jobs), friends and grudges, recorded full race results and a season points table. First earns six points down to one for sixth, equal points share a rank, and a driver scores only in races they enter. Points are a display-only record; they do not change shards, debt, story choices or endings. Earlier saves retain your personal finishing positions but may not have complete rival results; the table uses only recorded races. Selecting Back returns to the same result without paying again.
+
 
 ## Learning to play
 The first season offers a practice lap, and "How to play" on the title screen repeats it. `js/lesson.mjs` holds the lap and Tozz's words; it uses the real race rules.
@@ -36,7 +41,3 @@ This is a fan-made game. It is not made or endorsed by Magic Machine.
 ## Licence
 
 The [MIT licence](LICENSE) covers this game's own source code only. The Forgotten Runes characters are not covered by it and are for non-commercial use only. The karts (CC BY 4.0), the fonts and other third-party work keep their own licences: see [CREDITS.md](CREDITS.md).
-
-### Season records
-
-After a race, optionally select **Season standings** for personal finishes, total race purses (excluding jobs), friends and grudges, recorded full race results and a season points table. First earns six points down to one for sixth, equal points share a rank, and a driver scores only in races they enter. Points are a display-only record; they do not change shards, debt, story choices or endings. Earlier saves retain your personal finishing positions but may not have complete rival results; the table uses only recorded races. Selecting Back returns to the same result without paying again.
