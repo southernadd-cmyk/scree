@@ -1,0 +1,31 @@
+// Fixed single races, independent of campaign state, upgrades and achievements.
+import { newRace } from '../rules.mjs';
+import { RACES } from '../season.mjs';
+export const CHALLENGES = [
+  { id: 'town', track: 0, seed: 2401, parts: [], tune: { headStart: 0 }, name: 'Town Loop', note: 'Easy start · no chickens' },
+  { id: 'market', track: 1, seed: 7202, parts: [], tune: { headStart: 1 }, name: 'Chicken Market', note: 'Two chickens · hills' },
+  { id: 'valley', track: 3, seed: 9313, parts: ['muffler'], tune: { headStart: 3 }, name: 'Manticore Valley', note: 'Hungry beast · muffler fitted' }
+];
+export const challengeFor = id => CHALLENGES.find(c => c.id === id);
+export function startChallenge(id) {
+  const c = challengeFor(id);
+  if (!c) throw Error('Unknown race challenge');
+  const r = RACES[c.track];
+  return { v: 1, id, race: newRace(c.seed, { kinds: r.kinds, tune: { ...r.tune, ...c.tune }, parts: [...c.parts], field: r.field }) };
+}
+export function validChallenge(s) {
+  const c = s && challengeFor(s.id), r = s?.race;
+  return !!(s?.v === 1 && c && r?.seed === c.seed && Array.isArray(r.cars) && r.cars.length === 6 &&
+    r.cars[0]?.id === 'you' && Number.isInteger(r.leg) && r.leg >= 0 && r.leg <= r.t?.maxLegs &&
+    Array.isArray(r.road) && (!r.over || Array.isArray(r.order) && r.order.includes('you')));
+}
+export function resultFor(race) {
+  if (!race.over) throw Error('Race still running');
+  return { place: race.order.indexOf('you') + 1, caught: race.cars[0].caught, turns: race.leg };
+}
+export function isBetter(candidate, previous) {
+  if (!previous || !Number.isInteger(previous.place) || !Number.isInteger(previous.caught) || !Number.isInteger(previous.turns)) return true;
+  return candidate.place < previous.place ||
+    candidate.place === previous.place && (candidate.caught < previous.caught ||
+      candidate.caught === previous.caught && candidate.turns < previous.turns);
+}
