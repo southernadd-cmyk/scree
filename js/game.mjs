@@ -10,7 +10,7 @@ let D3 = null;
 const $ = id => document.getElementById(id);
 const nameOf = id => id === 'you' ? 'you' : id === 'king' ? 'the King' : id === 'lich' ? 'the Marquis' : RIVALS.find(r => r.id === id).name;
 const cap = t => t[0].toUpperCase() + t.slice(1);
-const nth = n => ['1st', '2nd', '3rd', '4th', '5th', '6th'][n];
+const nth = n => ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'][n];
 const LABEL = { drive: 'Drive', floor: 'Floor it', trick: 'Throw a chicken', creep: 'Creep' };
 
 // ---- Saves, settings, speech, scanning, hub ----
@@ -175,7 +175,7 @@ const SCREENS = {
   result() {
     const s = run.season, n = run.notes, text = `${n.place === 0 ? 'You won!' : `You came ${nth(n.place)}.`} The purse is ${n.purse} shards. ${T.resultText(s, n)}`.trim();
     show(n.place === 0 ? 'First over the line' : 'The race is run', text, { place: 'street', who: n.midgeHurt ? ['tozz', 'you'] : ['midge', 'you', 'tozz'] });
-    menu(NEXT(() => go(s.done ? 'last' : 'shop')), { say: text });
+    menu([...NEXT(() => go(s.done ? 'last' : 'shop')), { id: 'standings', label: 'Season standings', note: 'Results and rival records', activate: () => seasonRecords(0) }], { first: 'next', say: text });
   },
   shop() {
     const s = run.season, sc = { place: 'garage', who: s.midge === 'hurt' ? ['tozz', 'you'] : ['midge', 'you', 'tozz'] };
@@ -206,6 +206,41 @@ const SCREENS = {
     menu([{ id: 'end', label: 'The end', note: 'Back to the start', activate: SCREENS.title }], { say: `${S.ENDINGS[id]}. ${t.text}` });
   },
 };
+
+// Optional read-only pages, reached from the result screen. The run stays at
+// 'result', so reloading returns to the same committed race, never pays twice.
+function seasonRecords(page = 0) {
+  const s = run.season, r = S.seasonStandings(s);
+  const plural = (n, word) => n === 1 ? word : word + 's';
+  const details = [
+    'Your record: ' + r.places.length + ' of 6 races. ' + r.wins + ' ' + plural(r.wins, 'win') + ', ' + r.podiums + ' ' + plural(r.podiums, 'podium') + '. Best finish: ' + (r.best === null ? 'none yet' : nth(r.best-1)) + '. Race purses earned: ' + r.purse + ' shards, excluding jobs.',
+    'Friends: ' + (T.names(s.friends) || 'none yet') + '. Grudges: ' + (T.names(s.grudges) || 'none') + '.',
+    r.recorded ? 'Race points: 6 for first, down to 1 for sixth. Equal points share a rank; absent racers score none. These points are just a record.' + (r.missing ? ' Earlier full results are unavailable; standings use only ' + r.recorded + ' recorded ' + plural(r.recorded,'race') + '.' : '') :
+      'Earlier saves did not keep rival positions. Your personal results are available; full standings begin with your next race.'
+  ];
+  const pages = [];
+  for (let i = 0; i < r.standings.length; i += 3) {
+    const scope = i === 0 && r.missing ? 'Only ' + r.recorded + ' recorded ' + plural(r.recorded,'race') + '. ' : '';
+    pages.push(scope + 'Season table: ' + r.standings.slice(i, i+3).map(row =>
+      nth(row.rank-1) + ' ' + (row.id === 'you' ? 'You' : cap(nameOf(row.id))) + ', ' + row.points + ' ' + plural(row.points,'point') + ', ' + row.wins + ' ' + plural(row.wins,'win') + ' from ' + row.starts + ' ' + plural(row.starts,'start') + '.').join(' '));
+  }
+  if (!r.recorded) pages.push(details.pop());
+  pages.push(...details);
+  if (r.latest) {
+    const [raceIndex, order] = r.latest;
+    for (let i = 0; i < order.length; i += 3) pages.push(raceName(raceIndex) + ' result: ' +
+      order.slice(i,i+3).map((id,j) => nth(i+j) + ' ' + (id === 'you' ? 'You' : cap(nameOf(id)))).join(', ') + '.');
+  }
+  for (let i = 0; i < r.places.length; i += 3) pages.push('Your finishes: ' + r.places.slice(i,i+3).map(x => raceName(x.race) + ', ' + nth(x.place-1)).join('. ') + '.');
+  const text = 'Page ' + (page+1) + ' of ' + pages.length + '. ' + pages[page];
+  show('Season standings', text, { place: 'street', who: ['you', 'tozz'] });
+  menu([
+    ...(page + 1 < pages.length ? [{ id: 'record-next', label: 'Next page', activate: () => seasonRecords(page+1) }] : []),
+    ...(page > 0 ? [{ id: 'record-previous', label: 'Previous page', activate: () => seasonRecords(page-1) }] : []),
+    { id: 'record-back', label: 'Back to result', activate: SCREENS.result }
+  ], { say: text });
+}
+const raceName = i => S.RACES[i].name;
 
 function sureNew() {
   show('Start again?', 'This replaces the season you are in the middle of.', { place: 'street', who: ['you'] });

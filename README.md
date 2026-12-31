@@ -36,3 +36,7 @@ This is a fan-made game. It is not made or endorsed by Magic Machine.
 ## Licence
 
 The [MIT licence](LICENSE) covers this game's own source code only. The Forgotten Runes characters are not covered by it and are for non-commercial use only. The karts (CC BY 4.0), the fonts and other third-party work keep their own licences: see [CREDITS.md](CREDITS.md).
+
+### Season records
+
+After a race, optionally select **Season standings** for personal finishes, total race purses (excluding jobs), friends and grudges, recorded full race results and a season points table. First earns six points down to one for sixth, equal points share a rank, and a driver scores only in races they enter. Points are a display-only record; they do not change shards, debt, story choices or endings. Earlier saves retain your personal finishing positions but may not have complete rival results; the table uses only recorded races. Selecting Back returns to the same result without paying again.

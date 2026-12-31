@@ -1,5 +1,5 @@
 // The six-race season: money, the King's jobs, who remembers what, and the endings. Pure, no screen code.
-import { newRace, rng } from './rules.mjs';
+import { newRace, rng, FIELD } from './rules.mjs';
 
 export const DEBT = 40;
 export const PURSE = [12, 8, 6, 4, 3, 2];
@@ -39,7 +39,7 @@ export const JOBS = {
 export const FINE = 5;
 
 export function newSeason(seed, level = 'wild') {
-  return { v: 1, seed, level, race: 0, money: 0, debt: DEBT, parts: [], friends: [], grudges: [], midge: 'ill', rides: false, job: null, places: [], done: false };
+  return { v: 1, seed, level, race: 0, money: 0, debt: DEBT, parts: [], friends: [], grudges: [], midge: 'ill', rides: false, job: null, places: [], raceResults: [], done: false };
 }
 const add = (list, more) => [...new Set([...list, ...more])];
 
@@ -70,7 +70,7 @@ export function finishRace(s, race) {
   const place = race.order.indexOf('you'), last = s.race === RACES.length - 1;
   const purse = (last ? FINAL_PURSE : PURSE)[place];
   const n = { place, purse, job: null, jobId: s.job, midgeHurt: false };
-  let out = { ...s, money: s.money + purse, places: [...s.places, place + 1], race: s.race + 1, job: null, rides: false };
+  let out = { ...s, money: s.money + purse, places: [...s.places, place + 1], raceResults: [...(Array.isArray(s.raceResults) ? s.raceResults : []), { race: s.race, order: [...race.order] }], race: s.race + 1, job: null, rides: false };
   const j = JOBS[s.race];
   if (j && s.job === j.id) {
     n.job = j.done(race);
@@ -81,6 +81,34 @@ export function finishRace(s, race) {
   out.done = last;
   if (last && out.debt > 0 && out.money >= out.debt) { out.money -= out.debt; out.debt = 0; n.cleared = true; }
   return { season: out, notes: n };
+}
+
+// Unofficial season points, purely a record. The story, purse, debt and endings
+// still use the existing rules. Old saves recorded only the player's places:
+// include those in personal records, never invent the missing rival positions.
+export function seasonStandings(s) {
+  const places = s.places.slice(0, RACES.length).map((place, race) => ({ place, race }))
+    .filter(x => Number.isInteger(x.place) && x.place >= 1 && x.place <= 6);
+  const records = new Map();
+  for (const r of Array.isArray(s.raceResults) ? s.raceResults : []) {
+    if (!r || !Number.isInteger(r.race) || r.race < 0 || r.race >= RACES.length || records.has(r.race)) continue;
+    const expected = ['you', ...(RACES[r.race].field || FIELD)];
+    if (!Array.isArray(r.order) || r.order.length !== expected.length || new Set(r.order).size !== expected.length ||
+        !expected.every(id => r.order.includes(id)) || s.places[r.race] !== r.order.indexOf('you') + 1) continue;
+    records.set(r.race, [...r.order]);
+  }
+  const drivers = new Map();
+  for (const order of records.values()) order.forEach((id, i) => {
+    const row = drivers.get(id) || { id, points: 0, starts: 0, wins: 0 };
+    row.points += 6 - i; row.starts++; if (i === 0) row.wins++;
+    drivers.set(id, row);
+  });
+  const standings = [...drivers.values()].sort((a, b) => b.points - a.points || a.id.localeCompare(b.id));
+  standings.forEach((row, i) => { row.rank = i && standings[i-1].points === row.points ? standings[i-1].rank : i + 1; });
+  const purse = places.reduce((total, x) => total + (x.race === RACES.length - 1 ? FINAL_PURSE : PURSE)[x.place - 1], 0);
+  return { places, purse, wins: places.filter(x => x.place === 1).length, podiums: places.filter(x => x.place <= 3).length,
+    best: places.length ? Math.min(...places.map(x => x.place)) : null, standings, recorded: records.size,
+    missing: places.length - records.size, latest: records.size ? [...records].sort((a,b) => b[0]-a[0])[0] : null };
 }
 
 export function shop(s) {
