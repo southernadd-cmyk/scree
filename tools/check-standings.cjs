@@ -83,5 +83,57 @@ async function layout(page) {
       console.log(width+'x'+height+': '+(legacy?'legacy record':auto?'one-switch table':'two-switch table')+', complete record and unchanged saved result');
       await ctx.close();
     }
+    // Single races use the same race renderer/scanner but their own saved state.
+    const Q=await import('../js/challenges.mjs');
+    for(const [width,height,auto,id,path] of [
+      [1280,720,false,'town',['floor','drive','creep','creep','drive','floor','floor']],
+      [390,844,true,'market',['trick','floor','floor','creep','floor','floor','floor']]
+    ]){
+      const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'}),page=await ctx.newPage(),errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      const fixture={season,race:null,at:'brief',i:0,notes:null};
+      await page.addInitScript(({fixture,auto})=>{
+        if(localStorage.getItem('scree-run'))return;
+        localStorage.setItem('scree-prefs',JSON.stringify({flat:true,taught:true,scan:{mode:auto?'auto':'manual',interval:1000,parking:'off',filter:50,wait:false}}));
+        localStorage.setItem('scree-run',JSON.stringify(fixture));
+        localStorage.setItem('scree-best',JSON.stringify({home:true}));
+      },{fixture,auto});
+      await page.goto(URL);
+      const read=key=>page.evaluate(key=>localStorage.getItem('scree-'+key),key),go=key=>choose(page,key,auto);
+      const saved=await read('run'),endings=await read('best');
+      await go('challenges');await layout(page);await go(id);
+      const init=Q.startChallenge(id);
+      let expectedRace=init.race;
+      assert.deepEqual(JSON.parse(await read('challenge-run')),init);
+      for(let i=0;i<path.length;i++){
+        await go(path[i]);
+        expectedRace=R.step(expectedRace,path[i]).state;
+        if(!expectedRace.over){
+          await page.locator('#menu [data-id=drive]:enabled').waitFor();
+          assert.deepEqual(JSON.parse(await read('challenge-run')).race,expectedRace);
+        }
+        if(i===0){
+          await go('more');await go('quit');
+          await page.locator('#menu [data-id=challenge-resume]').waitFor();await layout(page);
+          await go(id);await page.locator('#menu [data-id=no]').waitFor();await go('no');
+          assert.deepEqual(JSON.parse(await read('challenge-run')).race,expectedRace,'Cancelling replacement preserves race');
+          await page.reload();await go('challenges');await go('challenge-resume');
+          assert.deepEqual(JSON.parse(await read('challenge-run')).race,expectedRace,'Reload and resume preserve race');
+        }
+      }
+      await page.locator('#menu [data-id=challenge-again]').waitFor();
+      assert.match(await page.textContent('#text'),/New personal best!/);
+      assert.equal(await read('challenge-run'),null);
+      assert.deepEqual(JSON.parse(await read('challenge-records'))[id],Q.resultFor(expectedRace));
+      assert.equal(await read('run'),saved);assert.equal(await read('best'),endings);
+      await go('challenge-again');
+      assert.deepEqual(JSON.parse(await read('challenge-run')),init,'Replay starts with identical course');
+      await go('more');await go('quit');await go('back');await go('on');
+      await page.locator('#menu button').first().waitFor();
+      assert.equal(await read('run'),saved,'Re-entering season after challenge preserves the season');
+      assert.deepEqual(errors,[]);
+      console.log(width+'x'+height+': '+(auto?'one':'two')+'-switch single race, resume, replay, personal best, campaign unchanged');
+      await ctx.close();
+    }
   } finally {if(browser)await browser.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -9,7 +9,7 @@
   'use strict';
 
   const GAME_ID = 'scree';
-  const RECORDS = { run: 'run', best: 'best', prefs: 'prefs', display: 'display' };
+  const RECORDS = { run: 'run', best: 'best', prefs: 'prefs', display: 'display', 'challenge-run': 'challenge-run', 'challenge-records': 'challenge-records' };
 
   // search: location.search. win: the window (its parent is checked for the same origin and a
   // /switch/ path).

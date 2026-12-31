@@ -5,6 +5,7 @@ import * as A from './art.mjs'; // the flat pictures, for computers without 3D o
 import { CAST } from './cast.mjs';
 import * as L from './lesson.mjs';
 import * as C from './controls.mjs';
+import * as Q from './challenges.mjs';
 let D3 = null;
 
 const $ = id => document.getElementById(id);
@@ -77,6 +78,7 @@ function menu(items, { say = '', first = null } = {}) {
 }
 
 // ---- The run: { season, race, at, i, notes }. `at` says which screen to come back to. ----
+let challenge = null;
 let run = null, race = null, screen = 'title', scene = null, view = null, ghost = null;
 const achieve = messages => hub.achieve(messages, store.profile), Won = ScreeAchievements;
 const save = () => { store.write('run', run); if (run?.season) achieve(Won.fromSeason(run.season)); };
@@ -113,7 +115,7 @@ function reply(title, text, sc, then) { show(title, text, sc); menu(NEXT(then), 
 
 const SCREENS = {
   title() {
-    run = null; race = null; lesson = null;
+    run = null; race = null; lesson = null; challenge = null;
     const old = store.read('run'), best = store.read('best') || {}, found = Object.keys(S.ENDINGS).filter(e => best[e]).length;
     const text = found ? `The manticore eats the loudest. Endings found: ${found} of 8.` : 'Six races. One debt. And the manticore eats the loudest.';
     show('Scree!', text, { place: 'valley', who: [], ride: ['you'], beast: true });
@@ -123,6 +125,7 @@ const SCREENS = {
       ok && { id: 'on', label: 'Carry on', note: `Race ${Math.min(old.season.race + 1, 6)} of 6`, activate() { run = old; race = old.race; SCREENS[old.at](); } },
       { id: 'new', label: 'New season', note: ok ? 'Starts again from race 1' : 'Start racing', activate: ok ? sureNew : pickLevel },
       { id: 'how', label: 'How to play', note: 'A practice lap with Tozz', activate: () => learn(SCREENS.title) },
+      { id: 'challenges', label: 'Single races', note: 'Fixed courses and best results', activate: challengeMenu },
       { id: 'set', label: 'Settings', note: 'Switches and speech', activate: () => settings(SCREENS.title) },
       found > 0 && { id: 'ends', label: 'Endings', note: `${found} of 8 found`, activate: endings },
       hub.embedded && { id: 'exit', label: 'Exit game', note: 'Back to the hub', activate: () => hub.exit() },
@@ -285,6 +288,50 @@ function credits(back, page = 0) {
   menu([{ id: 'next', label: last ? 'Back' : 'Carry on', activate: () => last ? settings(back, 'credits') : credits(back, page + 1) }], { say: p.say || p.text });
 }
 
+// ---- Single races: their own save and record book, never a season ----
+const challengeScene = { place: 'garage', who: ['tozz', 'you'] };
+const challengeRecord = r => r && Number.isInteger(r.place) && Number.isInteger(r.caught) && Number.isInteger(r.turns)
+  ? `${nth(r.place-1)}, ${r.caught} grabs, ${r.turns} turns` : 'No best yet';
+function challengeMenu() {
+  challenge = null; race = null; run = null; lesson = null;
+  const old = store.read('challenge-run'), best = store.read('challenge-records') || {};
+  const saved = Q.validChallenge(old);
+  const text = 'Three fixed races. Best place wins; ties favour fewer grabs, then fewer turns. Your season is untouched.';
+  show('Single races', text, challengeScene);
+  menu([
+    saved && { id: 'challenge-resume', label: 'Resume race', note: Q.challengeFor(old.id).name, speak: 'Resume race. '+Q.challengeFor(old.id).name, activate() { challenge = old; race = old.race; challengeRace(); } },
+    ...Q.CHALLENGES.map(c => ({ id: c.id, label: c.name, note: [c.note, challengeRecord(best[c.id])], speak: c.name+'. '+c.note+'. '+challengeRecord(best[c.id])+'.', activate: () => saved ? confirmChallenge(c.id) : launchChallenge(c.id) })),
+    { id: 'back', label: 'Back to title', activate: SCREENS.title }
+  ].filter(Boolean), { say: text });
+}
+function confirmChallenge(id) {
+  const text = 'Replace your unfinished single race? The season and best results stay saved.';
+  show('Start a new race?', text, challengeScene);
+  menu([{ id: 'no', label: 'Keep unfinished race', activate: challengeMenu },
+    { id: 'yes', label: 'Start new race', activate: () => launchChallenge(id) }], { say: text });
+}
+function launchChallenge(id) {
+  challenge = Q.startChallenge(id); race = challenge.race;
+  store.write('challenge-run', challenge); challengeRace();
+}
+function challengeRace() {
+  point(null); talker(null); raceScreen(Q.challengeFor(challenge.id).name);
+  if (race.over) return challengeFinished();
+  turn(race.leg ? 'Back in the race. ' + places(race) : "They're off! " + places(race));
+}
+function challengeFinished() {
+  board(race, { plans: false }); view = look(race); redraw();
+  const c = Q.challengeFor(challenge.id), result = Q.resultFor(race), best = store.read('challenge-records') || {};
+  const improved = Q.isBetter(result, best[c.id]);
+  if (improved) store.write('challenge-records', { ...best, [c.id]: result });
+  store.remove('challenge-run');
+  const text = `You came ${nth(result.place-1)}. ${result.caught} grabs in ${result.turns} turns. ${improved?'New personal best!':'Best: '+challengeRecord(best[c.id])+'.'}`;
+  tell(text);
+  menu([{ id: 'challenge-again', label: 'Race again', note: 'Same grid and road', activate: () => launchChallenge(c.id) },
+    { id: 'challenge-back', label: 'Single races', note: 'Choose another course', activate: challengeMenu },
+    { id: 'title', label: 'Title screen', activate: SCREENS.title }], { say: text, first: 'challenge-again' });
+}
+
 // ---- The practice lap ----
 let lesson = null; // while practising: { back }, where to go afterwards
 const point = at => { $('game').dataset.look = at || ''; };
@@ -340,7 +387,7 @@ function board(s, { plans = true, hunger = s.hunger, leg = s.leg } = {}) {
     return `<div class="lane ${c.id} ${isLoud ? 'loud' : ''}">${face(c.id)}<div class="top"><b>${c.id === 'you' ? 'You' : cap(nameOf(c.id).replace('the ', ''))}</b><span class="distance" aria-label="${left} spaces to finish">${left} left</span></div><div class="details"><span class="noise">${isLoud ? 'Loudest ' : 'Noise '}${c.noise}</span> <span class="plan ${p && p.you ? 'at-you' : ''}">${sub}</span></div><div class="way"><i></i></div></div>`;
   }).join('');
 }
-const look = (s, extra = {}) => ({ race: lesson ? 'loop' : S.RACES[run.season.race].id, finish: s.t.finish, kind: s.road[Math.min(s.leg, s.road.length - 1)], cars: s.cars.map(c => ({ id: c.id, pos: c.pos })), rider: !lesson && run.season.rides ? 'midge' : null, loud: loudest(s.cars).noise ? loudest(s.cars).id : null, ...extra });
+const look = (s, extra = {}) => ({ race: lesson ? 'loop' : challenge ? S.RACES[Q.challengeFor(challenge.id).track].id : S.RACES[run.season.race].id, finish: s.t.finish, kind: s.road[Math.min(s.leg, s.road.length - 1)], cars: s.cars.map(c => ({ id: c.id, pos: c.pos })), rider: !lesson && !challenge && run.season.rides ? 'midge' : null, loud: loudest(s.cars).noise ? loudest(s.cars).id : null, ...extra });
 
 function tell(text, alarm = false) { $('text').textContent = text; $('words').classList.toggle('alarm', alarm); }
 function turn(news) {
@@ -360,8 +407,8 @@ function turn(news) {
   menu(items, { say: news, first: only || 'drive' });
 }
 function more() {
-  const back = lesson ? lessonTurn : SCREENS.race;
-  const s = lesson ? {} : run.season, j = S.JOBS[s.race], job = j && s.job === j.id ? ` The King's job: ${j.short.toLowerCase()}.` : '';
+  const back = lesson ? lessonTurn : challenge ? challengeRace : SCREENS.race;
+  const s = lesson || challenge ? {} : run.season, j = S.JOBS[s.race], job = j && s.job === j.id ? ` The King's job: ${j.short.toLowerCase()}.` : '';
   const line = standings(race).map((c, i) => `${nth(i)}, ${nameOf(c.id)}, ${distanceRemaining(race, c)} spaces to finish, noise ${c.noise}`).join('. ');
   const hear = () => {
     const t = `${line}. Hunger ${race.hunger} of ${race.t.hungerMax}.${job}`;
@@ -375,7 +422,7 @@ function more() {
     { id: 'hear', label: 'Hear the race', note: 'Places, distance, noise and plans', activate: hear },
     { id: 'who', label: 'Know your rivals', note: 'What each driver always does', activate: who },
     { id: 'set', label: 'Settings', note: 'Switches and speech', activate: () => settings(back) },
-    { id: 'quit', label: 'Leave', note: lesson ? 'Stop the practice lap' : 'Your season is saved', activate: () => lesson ? lessonOver() : SCREENS.title() },
+    { id: 'quit', label: 'Leave', note: lesson ? 'Stop the practice lap' : challenge ? 'Your single race is saved' : 'Your season is saved', activate: () => lesson ? lessonOver() : challenge ? challengeMenu() : SCREENS.title() },
   ], { first, say });
   tell(`The race is waiting for you.${job}`); open('back', '');
 }
@@ -392,7 +439,8 @@ const ease = k => 1 - (1 - k) ** 3;
 
 async function play(choice) {
   const before = race, o = step(race, choice), after = o.state;
-  if (!lesson) { run.race = after; save(); } // saved first, so leaving mid-animation loses nothing
+  if (challenge) { challenge.race = after; store.write('challenge-run', challenge); }
+  else if (!lesson) { run.race = after; save(); } // saved first, so leaving mid-animation loses nothing
   scan.open([]); [...$('menu').children].forEach(b => { b.disabled = true; }); speech.cancel(); ghost = null;
   const start = Object.fromEntries(before.cars.map(c => [c.id, c.pos])), base = look(before, { loud: null }), close = still() ? 0 : 1;
   tell(`${LABEL[choice]}!`);
@@ -413,7 +461,7 @@ async function play(choice) {
   }
   race = after;
   if (lesson) return race.over ? lessonEnd() : lessonTurn(o.caught);
-  if (race.over) return finished();
+  if (race.over) return challenge ? challengeFinished() : finished();
   turn([...news, places(race)].join(' '));
 }
 function finished() {
