@@ -35,6 +35,7 @@
   function createSpeech(prefs, env) {
     const win = env.win || (typeof window !== 'undefined' ? window : null);
     let token = 0, timer = null, pending = null;
+    let offlineFailed = false;
     let lent = null; // the hub's voice, while it is reading this game's line
 
     function settle() {
@@ -52,6 +53,22 @@
     function voice() {
       const list = englishVoices(env.synth);
       return list.find(v => v.name === prefs.voiceName) || list[prefs.voiceIndex] || list[0] || null;
+    }
+    // Offline speech must never select a network voice (nor borrow enhanced
+    // speech from the online Hub). Keep the saved preference unchanged.
+    function offlineMode() {
+      return !!win && (win.navigator?.onLine === false || new URLSearchParams(win.location?.search || '').get('hubOffline') === '1');
+    }
+    function localVoice() {
+      const selected = voice();
+      if (selected?.localService === true) return selected;
+      const all = env.synth?.getVoices().filter(v => v.localService === true) || [];
+      return all.find(v => /^en(?:[-_]|$)/i.test(v.lang)) || all[0] || null;
+    }
+    function offlineNotice() {
+      if (!offlineMode()) return '';
+      if (offlineFailed || !env.synth || !env.Utterance || !localVoice()) return 'Offline speech unavailable';
+      return 'Offline device voice (may vary)';
     }
     // True when the hub's enhanced voice took the line. False when it is off, missing or broken.
     function askHub(text, t) {
@@ -74,16 +91,21 @@
       cancel();
       const t = ++token;
       pending = done || null;
-      if (!force && askHub(text, t)) return;
+      const offline = offlineMode();
+      if (!offline && !force && askHub(text, t)) return;
       if (!env.synth || !env.Utterance) { settle(); return; }
       const u = new env.Utterance(text);
-      const v = voice(); if (v) u.voice = v;
+      const v = offline ? localVoice() : voice();
+      if (offline && !v) { settle(); return; }
+      if (v) u.voice = v;
       u.rate = prefs.rate || 1; u.pitch = prefs.pitch || 1;
       u.volume = force ? Math.max(prefs.volume ?? 1, 0.8) : (prefs.volume ?? 1);
       const finish = () => { if (t === token) settle(); };
-      u.onend = finish; u.onerror = finish;
-      timer = env.setTimer(finish, cap || Math.min(10000, Math.max(1500, text.length * 85 / (prefs.rate || 1))));
-      try { env.synth.speak(u); } catch (_) { finish(); }
+      u.onend = () => { if (offline && t === token) offlineFailed = false; finish(); };
+      const fail = () => { if (offline && t === token) offlineFailed = true; finish(); };
+      u.onerror = fail;
+      timer = env.setTimer(fail, cap || Math.min(10000, Math.max(1500, text.length * 85 / (prefs.rate || 1))));
+      try { env.synth.speak(u); } catch (_) { fail(); }
     }
 
     // Leaving the game stops a line the hub is reading for it.
@@ -97,6 +119,7 @@
       cancel,
       voices() { return englishVoices(env.synth); },
       currentVoice: voice,
+      offlineNotice,
     };
   }
 
