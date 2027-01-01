@@ -101,13 +101,13 @@ function titleShow() {
 }
 const watch = new ResizeObserver(() => redraw()); for (const id of ['scene', 'track']) watch.observe($(id));
 
-function show(title, text, sc) {
+function show(title, text, sc, draw = true) {
   screen = 'story'; scene = sc; teaching = false; $('game').dataset.screen = 'story'; point(null); talker(null);
   $('race').hidden = true; $('hunger').hidden = true; $('scene').hidden = false;
   $('title').textContent = title; $('text').textContent = text; $('words').classList.remove('alarm');
   const s = run && run.season;
   $('purse').textContent = s && !lesson && run.at !== 'intro' ? `Shards ${s.money}, debt ${s.debt}, race ${Math.min(s.race + 1, 6)} of 6` : '';
-  redraw();
+  if (draw) redraw();
 }
 const NEXT = f => [{ id: 'next', label: 'Carry on', activate: f }];
 // A choice with an answer: shows the reply, then carries on.
@@ -118,8 +118,11 @@ const SCREENS = {
     run = null; race = null; lesson = null; challenge = null;
     const old = store.read('run'), best = store.read('best') || {}, found = Object.keys(S.ENDINGS).filter(e => best[e]).length;
     const text = found ? `The manticore eats the loudest. Endings found: ${found} of 8.` : 'Six races. One debt. And the manticore eats the loudest.';
-    show('Scree!', text, { place: 'valley', who: [], ride: ['you'], beast: true });
-    screen = 'title'; $('game').dataset.screen = 'title'; redraw(); titleShow();
+    // The valley is also the flat-art title, but avoid rendering a transient
+    // story scene just before the actual racing title. Draw once after menu
+    // layout, before the browser can paint or accept another input.
+    show('Scree!', text, { place: 'valley', who: [], ride: ['you'], beast: true }, false);
+    screen = 'title'; $('game').dataset.screen = 'title';
     const ok = old && old.season && old.season.v === 1 && SCREENS[old.at];
     menu([
       ok && { id: 'on', label: 'Carry on', note: `Race ${Math.min(old.season.race + 1, 6)} of 6`, activate() { run = old; race = old.race; SCREENS[old.at](); } },
@@ -130,6 +133,7 @@ const SCREENS = {
       found > 0 && { id: 'ends', label: 'Endings', note: `${found} of 8 found`, activate: endings },
       hub.embedded && { id: 'exit', label: 'Exit game', note: 'Back to the hub', activate: () => hub.exit() },
     ].filter(Boolean), { first: scanPrefs.mode === 'manual' ? (ok ? 'on' : 'new') : null, say: `Scree! ${text}` });
+    redraw(); titleShow();
   },
   intro() {
     const p = T.INTRO[run.i]; show(p.title, p.text, p);
