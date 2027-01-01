@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { CHALLENGES, startChallenge, validChallenge, resultFor, isBetter } from './js/challenges.mjs';
-import { step, canChoose } from './rules.mjs';
+import { step, canChoose, effect } from './rules.mjs';
 const require=createRequire(import.meta.url), Store=require('./js/store.js');
 const paths={
   town:['floor','drive','creep','creep','drive','floor','floor'],
   market:['trick','floor','floor','creep','floor','floor','floor'],
-  valley:['floor','creep','creep','floor','drive','floor','floor','floor']
+  valley:['floor','creep','creep','floor','drive','floor','floor','floor'],
+  slime:['floor','drive','drive','creep','floor','creep','floor','floor'],
+  mine:['drive','floor','trick','floor','floor','trick','trick','floor','floor'],
+  road:['floor','floor','trick','floor','floor','floor','trick','creep','floor','floor']
 };
-test('all three fixed races have repeatable clean winning routes',()=>{
+test('all six fixed races have repeatable clean winning routes',()=>{
   for(const c of CHALLENGES){
     const a=startChallenge(c.id);
     assert.deepEqual(a,startChallenge(c.id));
@@ -24,6 +27,24 @@ test('all three fixed races have repeatable clean winning routes',()=>{
   }
   assert.throws(()=>startChallenge('unknown'));
   assert.equal(validChallenge({v:1,id:'town',race:{}}),false);
+});
+test('the new fixed courses reward different tactics, not blind acceleration',()=>{
+  const slime=startChallenge('slime').race, mine=startChallenge('mine').race, road=startChallenge('road').race;
+  assert.ok(slime.road.includes('slime'));
+  assert.equal(effect('slime','floor',slime.cars[0],slime.t,slime.parts).move,slime.t.floorMove);
+  assert.ok(paths.slime.some((choice,i)=>choice==='floor'&&slime.road[i]==='slime'));
+  assert.ok(mine.road.includes('tunnel'));
+  assert.equal(mine.cars[0].chickens,3);
+  assert.equal(paths.mine.filter(c=>c==='trick').length,3);
+  assert.ok(road.cars.some(c=>c.id==='king'));
+  assert.ok(road.parts.includes('armour'));
+  assert.deepEqual(road.friends,[]);
+  for(const start of [slime,mine,road]){
+    let race=start;
+    while(!race.over)race=step(race,'floor').state;
+    assert.ok(resultFor(race).place>1);
+    assert.ok(resultFor(race).caught>0);
+  }
 });
 test('personal best prioritises place, then grabs, then turns',()=>{
   const base={place:2,caught:1,turns:8};

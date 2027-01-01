@@ -296,7 +296,7 @@ function challengeMenu() {
   challenge = null; race = null; run = null; lesson = null;
   const old = store.read('challenge-run'), best = store.read('challenge-records') || {};
   const saved = Q.validChallenge(old);
-  const text = 'Three fixed races. Best place wins; ties favour fewer grabs, then fewer turns. Your season is untouched.';
+  const text = Q.CHALLENGES.length + ' fixed races. Best place wins; ties favour fewer grabs, then fewer turns. Your season is untouched.';
   show('Single races', text, challengeScene);
   menu([
     saved && { id: 'challenge-resume', label: 'Resume race', note: Q.challengeFor(old.id).name, speak: 'Resume race. '+Q.challengeFor(old.id).name, activate() { challenge = old; race = old.race; challengeRace(); } },
