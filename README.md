@@ -5,6 +5,7 @@ Six races, one debt, eight endings. No time limits.
 - **[Play Scree!](https://southernadd-cmyk.github.io/scree/)** · [Switch Game Hub](https://southernadd-cmyk.github.io/switch/) · [Hub accessibility guide](https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md)
 - **Play locally:** `node tools/serve.cjs 8157`, then open http://localhost:8157
 - **Rules tests:** `node --test`
+- **Pages build:** `npm ci --ignore-scripts && npm run build` writes the release to `site/` with split, content-versioned browser modules. The ordinary source server remains unchanged. To test the published build locally, run `SCREE_SITE_ROOT=site node tools/serve.cjs 8157`.
 - **Balance:** `node sim-season.mjs 150` plays whole seasons with twelve kinds of player. Numbers to tune are in `rules.mjs` (`TUNE`) and `season.mjs`.
 - **Browser check:** `node tools/check-browser.cjs [screenshot folder]` plays four seasons with key presses at four screen sizes. It borrows Playwright and axe-core from `../switch`.
 

@@ -3,5 +3,13 @@
   "version": "1.2.1",
   "private": true,
   "description": "Scree! Turn-based goblin racing for one or two switches.",
-  "scripts": { "test": "node --test", "check": "node tools/check-browser.cjs", "check:hub": "node tools/check-hub.cjs" }
+  "scripts": {
+    "test": "node --test",
+    "check": "node tools/check-browser.cjs",
+    "check:hub": "node tools/check-hub.cjs",
+    "build": "node tools/build-site.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
 }
