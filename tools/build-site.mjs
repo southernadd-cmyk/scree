@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,7 +15,7 @@ mkdirSync(site, { recursive: true });
 for (const file of [
   'index.html', 'favicon.svg', 'favicon-48.png', 'apple-touch-icon.png', 'icon-512.png',
   'site.webmanifest', 'share.png', 'cover.webp', 'hub.config.json', 'style.css',
-  'rules.mjs', 'season.mjs', 'js', 'assets', 'vendor', 'CREDITS.md', 'README.md',
+  'rules.mjs', 'season.mjs', 'js', 'assets', 'vendor', 'CREDITS.md', 'LICENSE', 'README.md', 'offline-worker.js',
 ]) cpSync(resolve(root, file), resolve(site, file), { recursive: true });
 rmSync(resolve(site, 'assets/source'), { recursive: true, force: true });
 
@@ -69,3 +70,14 @@ writeFileSync(resolve(site, 'startup-assets.json'), JSON.stringify({
   main, renderer, helper, chunks: Object.keys(metafile.outputs).map(toSite),
 }, null, 2) + '\n');
 console.log('Packaged startup:', main, renderer, helper);
+
+// The runtime is the final stamped HTML, explicitly emitted browser entry,
+// shared chunks and helper. The original source modules and vendor JS are
+// still published for development but not needed by this bundled release.
+// Social cards are crawler metadata rather than in-game dependencies.
+execFileSync(process.execPath, [
+  resolve(root, 'tools/generate-offline-manifest.cjs'), site, 'scree',
+  'index.html','style.css','site.webmanifest','favicon.svg','favicon-48.png','apple-touch-icon.png','icon-512.png',
+  'hub.config.json','cover.webp','startup-assets.json','assets','CREDITS.md','LICENSE','vendor/three/LICENSE',
+  helper,...Object.keys(metafile.outputs).map(toSite),
+], { stdio: 'inherit' });
