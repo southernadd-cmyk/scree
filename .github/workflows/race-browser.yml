@@ -19,5 +19,6 @@ jobs:
           node-version: 22
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium
+      - run: node tools/check-startup.cjs
       - run: node tools/check-distance.cjs
       - run: node tools/check-standings.cjs
