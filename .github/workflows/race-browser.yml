@@ -25,3 +25,4 @@ jobs:
       - run: SCREE_SITE_ROOT=site node tools/check-startup.cjs
       - run: SCREE_SITE_ROOT=site node tools/check-distance.cjs
       - run: SCREE_SITE_ROOT=site node tools/check-standings.cjs
+      - run: node tools/check-offline.cjs

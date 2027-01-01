@@ -45,7 +45,7 @@ const hub = HubBridge.createBridge(window, scanPrefs, voice, {
 let touch = !hub.embedded && matchMedia('(pointer: coarse)').matches, helpAt = {}, teaching = false;
 const setup = () => ({ auto: scanPrefs.mode === 'auto', brake: scanPrefs.brake, parking: scanPrefs.parking, touch, ...C.switchNames() });
 const howTo = () => C.lessonLine(setup(), display.highlight);
-function instructions() { $('help').textContent = C.helpLine(setup(), helpAt); if (teaching) $('text').textContent = howTo(); }
+function instructions() { $('help').textContent = [C.helpLine(setup(), helpAt), speech.offlineNotice()].filter(Boolean).join(' · '); if (teaching) $('text').textContent = howTo(); }
 const byTouch = yes => { if (touch !== yes) { touch = yes; instructions(); } };
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch') byTouch(true); }, true);
 

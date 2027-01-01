@@ -17,17 +17,17 @@ function hubPage() {
   };
   return hub;
 }
-function rig({ hub = hubPage(), enabled = true, wait = true, parentOrigin = ORIGIN, synth = true } = {}) {
+function rig({ hub = hubPage(), enabled = true, wait = true, parentOrigin = ORIGIN, synth = true, voices = [], offline = false } = {}) {
   let now = 0, id = 0; const timers = new Map(), browser = [], leaving = [];
   const setTimer = (f, ms) => { timers.set(++id, { at: now + ms, f }); return id; }, clearTimer = i => timers.delete(i);
   const tick = ms => { const end = now + ms; for (;;) { const next = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]; if (!next) break; timers.delete(next[0]); now = next[1].at; next[1].f(); } now = end; };
-  const win = { location: { origin: ORIGIN }, addEventListener: (type, f) => { if (type === 'pagehide') leaving.push(f); } };
+  const win = { location: { origin: ORIGIN, search: offline ? '?hubOffline=1' : '' }, navigator: { onLine: !offline }, addEventListener: (type, f) => { if (type === 'pagehide') leaving.push(f); } };
   win.parent = hub ? { location: { origin: parentOrigin }, SwitchHubSpeech: hub.api } : win; // a page on its own is its own parent
   if (hub) hub.game = win;
   const voice = { enabled, voiceName: null, voiceIndex: 0, rate: 1, pitch: 1, volume: 1 };
   const speech = createSpeech(voice, {
     win, setTimer, clearTimer, announce() {}, Utterance: synth ? function (text) { this.text = text; } : null,
-    synth: synth ? { getVoices: () => [], cancel() {}, speak: u => browser.push(u) } : null,
+    synth: synth ? { getVoices: () => voices, cancel() {}, speak: u => browser.push(u) } : null,
   });
   const scanner = createScanner({
     prefs: { ...defaultPrefs(), mode: 'auto', interval: 1000, wait }, now: () => now, setTimer, clearTimer,
@@ -88,4 +88,30 @@ test('hub voice: works without browser speech, and a hub that never answers cann
 test('hub voice: a line refused as finished straight away does not hold the scan', () => {
   const hub = hubPage(); hub.api.speak = (caller, text, done) => { done('disabled'); return true; };
   const r = rig({ hub }); let ends = 0; r.speech.speak('x', () => ends++); assert.equal(ends, 1); assert.deepEqual(r.said(), []);
+});
+
+test('offline speech uses localService for scan and forced help without changing preferred network voice', () => {
+  const network = {name:'Cloud',lang:'en-GB',localService:false}, local = {name:'Device',lang:'en-GB',localService:true};
+  const r = rig({offline:true,voices:[network,local]});
+  r.voice.voiceName = network.name; r.voice.voiceIndex = 0;
+  r.scanner.open([{id:'a',label:'One'},{id:'b',label:'Two'}],{keepId:'a'});
+  assert.equal(r.browser[0].voice,local); assert.deepEqual(r.hub.lines,[]);
+  r.tick(900); assert.equal(r.scanner.state.index,0);
+  r.browser[0].onend(); r.tick(1100);assert.equal(r.scanner.state.index,1);
+  assert.equal(r.voice.voiceName,network.name); assert.equal(r.speech.currentVoice(),network);
+  r.voice.enabled=false;let completed=0;r.speech.help(()=>completed++);
+  assert.equal(r.browser.at(-1).voice,local);r.browser.at(-1).onend();assert.equal(completed,1);
+});
+test('offline with no localService releases Wait for Speech and forced help', () => {
+  const r = rig({offline:true,voices:[{name:'Cloud',lang:'en-GB',localService:false}]});
+  r.scanner.open([{id:'a',label:'One'},{id:'b',label:'Two'}],{keepId:'a'});
+  r.tick(1100);assert.equal(r.scanner.state.index,1);assert.deepEqual(r.said(),[]);
+  let done=0;r.speech.help(()=>done++);assert.equal(done,1);assert.equal(r.speech.offlineNotice(),'Offline speech unavailable');
+});
+test('offline local voice error and stall cannot hold the scanner forever', () => {
+  const r=rig({offline:true,voices:[{name:'Device',lang:'en',localService:true}]});
+  r.scanner.open([{id:'a',label:'One'},{id:'b',label:'Two'}],{keepId:'a'});
+  r.browser[0].onerror(); r.tick(1100);assert.equal(r.scanner.state.index,1);
+  assert.equal(r.speech.offlineNotice(),'Offline speech unavailable');
+  let completed=0;r.speech.help(()=>completed++);r.tick(12100);assert.equal(completed,1);
 });
