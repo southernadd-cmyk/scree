@@ -17,11 +17,12 @@ sun.position.set(-6, 14, 9); world.add(sun, fill);
 
 // ---- Building blocks ----
 const models = {}, textures = {}, geos = {}, mats = {};
-export async function start() {
+export async function start(data) {
+  // During startup the packed mesh download overlaps the renderer module.
+  if (!(data instanceof ArrayBuffer) || data.byteLength !== TRIANGLES * 21) throw new Error('Invalid packed models');
   gl = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'low-power' });
   gl.domElement.addEventListener('webglcontextlost', () => { lost = true; });
   gl.domElement.addEventListener('webglcontextrestored', () => { lost = false; });
-  const data = await (await fetch(new URL('../assets/models.bin', import.meta.url))).arrayBuffer();
   const pos = new Int16Array(data, 0, TRIANGLES * 9), col = new Uint8Array(data, TRIANGLES * 18), c = new THREE.Color();
   for (const [name, [first, count]] of Object.entries(MODELS)) {
     const p = new Float32Array(count * 9), k = new Float32Array(count * 9);

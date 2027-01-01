@@ -472,6 +472,17 @@ function finished() {
 }
 
 hub.start(); achieve(Won.fromBest(store.read('best') || {}));
-await Promise.all([A.ready, document.fonts.ready]);
-try { const m = await import('./art3d.mjs'); await m.start(); D3 = m; } catch (e) { console.info('No 3D here, using flat pictures.', e.message); }
+// Images/font, renderer module and packed meshes are independent downloads.
+// Keep the title/menu behind the same ready barrier so there is no animation
+// or choice change after the player starts scanning.
+const three = Promise.all([
+  import('./art3d.mjs'),
+  fetch(new URL('../assets/models.bin', import.meta.url)).then(response => {
+    if (!response.ok) throw new Error('Model download failed: ' + response.status);
+    return response.arrayBuffer();
+  }),
+]).then(async ([m, data]) => { await m.start(data); return m; })
+  .catch(e => { console.info('No 3D here, using flat pictures.', e.message); return null; });
+const [, , renderer] = await Promise.all([A.ready, document.fonts.ready, three]);
+D3 = renderer;
 SCREENS.title();
