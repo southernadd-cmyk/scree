@@ -4,7 +4,10 @@ import { RACES } from '../season.mjs';
 export const CHALLENGES = [
   { id: 'town', track: 0, seed: 2401, parts: [], tune: { headStart: 0 }, name: 'Town Loop', note: 'Easy start · no chickens' },
   { id: 'market', track: 1, seed: 7202, parts: [], tune: { headStart: 1 }, name: 'Chicken Market', note: 'Two chickens · hills' },
-  { id: 'valley', track: 3, seed: 9313, parts: ['muffler'], tune: { headStart: 3 }, name: 'Manticore Valley', note: 'Hungry beast · muffler fitted' }
+  { id: 'valley', track: 3, seed: 9313, parts: ['muffler'], tune: { headStart: 3 }, name: 'Manticore Valley', note: 'Hungry beast · muffler fitted' },
+  { id: 'slime', track: 2, seed: 4611, parts: ['wheels'], tune: { headStart: 3 }, name: 'Slime Works', note: 'Fat wheels · ignore slime' },
+  { id: 'mine', track: 4, seed: 5524, parts: ['coop'], tune: { headStart: 4 }, name: 'The Old Mine', note: 'Echo tunnels · three chickens' },
+  { id: 'road', track: 5, seed: 6735, parts: ['armour'], tune: { headStart: 4 }, name: 'The Obsidian Road', note: 'Face the King · bone armour' }
 ];
 export const challengeFor = id => CHALLENGES.find(c => c.id === id);
 export function startChallenge(id) {

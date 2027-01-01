@@ -21,7 +21,7 @@ After a race, optionally select **Season standings** for personal finishes, tota
 
 ## Single races
 
-Choose **Single races** from the title screen for three standalone challenges: Town Loop (no chickens), Chicken Market (two chickens and hills), and Manticore Valley (a fixed muffler and a hungry manticore). Each course repeats the same grid, road and starting equipment. Try to improve your best finishing place; ties prefer fewer manticore grabs, then fewer turns. There are no real-time limits. An unfinished challenge can be resumed, or replaced after confirmation. Results and unfinished races are stored separately per profile. They never affect the season, purses, endings or campaign achievements.
+Choose **Single races** from the title screen for six standalone challenges: Town Loop (no chickens), Chicken Market (two chickens and hills), Manticore Valley (a fixed muffler and a hungry manticore), Slime Works (fat wheels that ignore slime), The Old Mine (echo tunnels and a coop with three chickens), and The Obsidian Road (bone armour and a showdown with the King). Each course repeats the same grid, road and starting equipment. Try to improve your best finishing place; ties prefer fewer manticore grabs, then fewer turns. There are no real-time limits. An unfinished challenge can be resumed, or replaced after confirmation. Results and unfinished races are stored separately per profile. They never affect the season, purses, endings or campaign achievements.
 
 ## Learning to play
 The first season offers a practice lap, and "How to play" on the title screen repeats it. `js/lesson.mjs` holds the lap and Tozz's words; it uses the real race rules.

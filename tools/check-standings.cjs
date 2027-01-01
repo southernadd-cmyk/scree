@@ -87,7 +87,10 @@ async function layout(page) {
     const Q=await import('../js/challenges.mjs');
     for(const [width,height,auto,id,path] of [
       [1280,720,false,'town',['floor','drive','creep','creep','drive','floor','floor']],
-      [390,844,true,'market',['trick','floor','floor','creep','floor','floor','floor']]
+      [390,844,true,'market',['trick','floor','floor','creep','floor','floor','floor']],
+      [853,426,false,'slime',['floor','drive','drive','creep','floor','creep','floor','floor']],
+      [390,844,false,'mine',['drive','floor','trick','floor','floor','trick','trick','floor','floor']],
+      [1280,720,false,'road',['floor','floor','trick','floor','floor','floor','trick','creep','floor','floor']]
     ]){
       const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'}),page=await ctx.newPage(),errors=[];
       page.on('pageerror',e=>errors.push(e.message));
@@ -101,7 +104,10 @@ async function layout(page) {
       await page.goto(URL);
       const read=key=>page.evaluate(key=>localStorage.getItem('scree-'+key),key),go=key=>choose(page,key,auto);
       const saved=await read('run'),endings=await read('best');
-      await go('challenges');await layout(page);await go(id);
+      await go('challenges');await layout(page);
+      assert.match(await page.textContent('#text'),/6 fixed races/);
+      assert.equal(await page.locator('#menu button').count(),7);
+      await go(id);
       const init=Q.startChallenge(id);
       let expectedRace=init.race;
       assert.deepEqual(JSON.parse(await read('challenge-run')),init);
