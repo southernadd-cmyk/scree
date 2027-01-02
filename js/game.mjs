@@ -128,7 +128,7 @@ const SCREENS = {
       ok && { id: 'on', label: 'Carry on', note: `Race ${Math.min(old.season.race + 1, 6)} of 6`, activate() { run = old; race = old.race; SCREENS[old.at](); } },
       { id: 'new', label: 'New season', note: ok ? 'Starts again from race 1' : 'Start racing', activate: ok ? sureNew : pickLevel },
       { id: 'how', label: 'How to play', note: 'A practice lap with Tozz', activate: () => learn(SCREENS.title) },
-      { id: 'challenges', label: 'Single races', note: 'Fixed courses and best results', activate: challengeMenu },
+      { id: 'challenges', label: 'Single races', note: 'Six races and medals', activate: challengeMenu },
       { id: 'set', label: 'Settings', note: 'Switches and speech', activate: () => settings(SCREENS.title) },
       found > 0 && { id: 'ends', label: 'Endings', note: `${found} of 8 found`, activate: endings },
       hub.embedded && { id: 'exit', label: 'Exit game', note: 'Back to the hub', activate: () => hub.exit() },
@@ -294,17 +294,26 @@ function credits(back, page = 0) {
 
 // ---- Single races: their own save and record book, never a season ----
 const challengeScene = { place: 'garage', who: ['tozz', 'you'] };
-const challengeRecord = r => r && Number.isInteger(r.place) && Number.isInteger(r.caught) && Number.isInteger(r.turns)
-  ? `${nth(r.place-1)}, ${r.caught} grabs, ${r.turns} turns` : 'No best yet';
+const challengeRecord = r => Q.validResult(r)
+  ? `${nth(r.place-1)}, ${r.caught} grab${r.caught===1?'':'s'}, ${r.turns} turn${r.turns===1?'':'s'}` : 'No best yet';
+const medalStatus = r => {
+  const medal = Q.medalFor(r), next = Q.nextMedal(r);
+  return medal ? (next ? medal+' → '+next : medal+' medal') : 'Aim Bronze';
+};
+const medalSpeech = r => {
+  const medal = Q.medalFor(r), next = Q.nextMedal(r);
+  return (medal ? medal+' medal.' : 'No medal yet.') + (next ? ' Next target: '+next+'.' : '');
+};
 function challengeMenu() {
   challenge = null; race = null; run = null; lesson = null;
   const old = store.read('challenge-run'), best = store.read('challenge-records') || {};
   const saved = Q.validChallenge(old);
-  const text = Q.CHALLENGES.length + ' fixed races. Best place wins; ties favour fewer grabs, then fewer turns. Your season is untouched.';
+  const progress = Q.medalProgress(best);
+  const text = `${progress.total} fixed races. Medals: ${progress.earned} of ${progress.total}. Gold: ${progress.gold} of ${progress.total}. Bronze: top 3. Silver: win. Gold: zero-grab win.`;
   show('Single races', text, challengeScene);
   menu([
     saved && { id: 'challenge-resume', label: 'Resume race', note: Q.challengeFor(old.id).name, speak: 'Resume race. '+Q.challengeFor(old.id).name, activate() { challenge = old; race = old.race; challengeRace(); } },
-    ...Q.CHALLENGES.map(c => ({ id: c.id, label: c.name, note: [c.note, challengeRecord(best[c.id])], speak: c.name+'. '+c.note+'. '+challengeRecord(best[c.id])+'.', activate: () => saved ? confirmChallenge(c.id) : launchChallenge(c.id) })),
+    ...Q.CHALLENGES.map(c => ({ id: c.id, label: c.name, note: [c.short, medalStatus(best[c.id])+(Q.validResult(best[c.id])?' · '+challengeRecord(best[c.id]):'')], speak: c.name+'. '+c.note+'. '+medalSpeech(best[c.id])+' '+challengeRecord(best[c.id])+'.', activate: () => saved ? confirmChallenge(c.id) : launchChallenge(c.id) })),
     { id: 'back', label: 'Back to title', activate: SCREENS.title }
   ].filter(Boolean), { say: text });
 }
@@ -326,12 +335,16 @@ function challengeRace() {
 function challengeFinished() {
   board(race, { plans: false }); view = look(race); redraw();
   const c = Q.challengeFor(challenge.id), result = Q.resultFor(race), best = store.read('challenge-records') || {};
-  const improved = Q.isBetter(result, best[c.id]);
-  if (improved) store.write('challenge-records', { ...best, [c.id]: result });
+  const improved = Q.isBetter(result, best[c.id]), medal = Q.medalFor(result), oldMedal = Q.medalFor(best[c.id]);
+  const record = improved ? result : best[c.id], records = improved ? { ...best, [c.id]: result } : best;
+  if (improved) store.write('challenge-records', records);
   store.remove('challenge-run');
-  const text = `You came ${nth(result.place-1)}. ${result.caught} grabs in ${result.turns} turns. ${improved?'New personal best!':'Best: '+challengeRecord(best[c.id])+'.'}`;
+  const award = medal ? (improved && medal !== oldMedal ? 'New '+medal+' medal!' : medal+' medal.') : 'No medal this race.';
+  const next = Q.nextMedal(record);
+  const text = `${award} ${nth(result.place-1)}, ${result.caught} grab${result.caught===1?'':'s'} in ${result.turns} turn${result.turns===1?'':'s'}. ${improved?'New personal best!':'Best: '+(Q.medalFor(record)||'no medal')+', '+challengeRecord(record)+'.'}`;
+  const target = next ? 'Next medal: '+next : 'Gold earned';
   tell(text);
-  menu([{ id: 'challenge-again', label: 'Race again', note: 'Same grid and road', activate: () => launchChallenge(c.id) },
+  menu([{ id: 'challenge-again', label: 'Race again', note: target, speak: 'Race again. '+target+'.', activate: () => launchChallenge(c.id) },
     { id: 'challenge-back', label: 'Single races', note: 'Choose another course', activate: challengeMenu },
     { id: 'title', label: 'Title screen', activate: SCREENS.title }], { say: text, first: 'challenge-again' });
 }

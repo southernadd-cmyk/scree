@@ -106,6 +106,8 @@ async function layout(page) {
       const saved=await read('run'),endings=await read('best');
       await go('challenges');await layout(page);
       assert.match(await page.textContent('#text'),/6 fixed races/);
+      assert.match(await page.textContent('#text'),/Medals: 0 of 6. Gold: 0 of 6/);
+      assert.deepEqual(await page.locator('#menu button').evaluateAll(bs=>bs.map(b=>b.dataset.id)),[...Q.CHALLENGES.map(c=>c.id),'back']);
       assert.equal(await page.locator('#menu button').count(),7);
       await go(id);
       const init=Q.startChallenge(id);
@@ -129,6 +131,8 @@ async function layout(page) {
       }
       await page.locator('#menu [data-id=challenge-again]').waitFor();
       assert.match(await page.textContent('#text'),/New personal best!/);
+      assert.match(await page.textContent('#text'),/New Gold medal!/);
+      assert.match(await page.locator('[data-id=challenge-again]').textContent(),/Gold earned/);
       assert.equal(await read('challenge-run'),null);
       assert.deepEqual(JSON.parse(await read('challenge-records'))[id],Q.resultFor(expectedRace));
       assert.equal(await read('run'),saved);assert.equal(await read('best'),endings);
