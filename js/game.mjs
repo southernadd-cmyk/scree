@@ -309,7 +309,7 @@ function challengeMenu() {
   const old = store.read('challenge-run'), best = store.read('challenge-records') || {};
   const saved = Q.validChallenge(old);
   const progress = Q.medalProgress(best);
-  const text = `Medals: ${progress.earned} of ${progress.total}. Gold: ${progress.gold} of ${progress.total}. Bronze: top 3. Silver: win. Gold: zero-grab win.`;
+  const text = `${progress.total} fixed races. Medals: ${progress.earned} of ${progress.total}. Gold: ${progress.gold} of ${progress.total}. Bronze: top 3. Silver: win. Gold: zero-grab win.`;
   show('Single races', text, challengeScene);
   menu([
     saved && { id: 'challenge-resume', label: 'Resume race', note: Q.challengeFor(old.id).name, speak: 'Resume race. '+Q.challengeFor(old.id).name, activate() { challenge = old; race = old.race; challengeRace(); } },
@@ -341,7 +341,7 @@ function challengeFinished() {
   store.remove('challenge-run');
   const award = medal ? (improved && medal !== oldMedal ? 'New '+medal+' medal!' : medal+' medal.') : 'No medal this race.';
   const next = Q.nextMedal(record);
-  const text = `${award} ${nth(result.place-1)}, ${result.caught} grab${result.caught===1?'':'s'} in ${result.turns} turn${result.turns===1?'':'s'}. ${improved?'New best!':'Best: '+(Q.medalFor(record)||'no medal')+', '+challengeRecord(record)+'.'}`;
+  const text = `${award} ${nth(result.place-1)}, ${result.caught} grab${result.caught===1?'':'s'} in ${result.turns} turn${result.turns===1?'':'s'}. ${improved?'New personal best!':'Best: '+(Q.medalFor(record)||'no medal')+', '+challengeRecord(record)+'.'}`;
   const target = next ? 'Next medal: '+next : 'Gold earned';
   tell(text);
   menu([{ id: 'challenge-again', label: 'Race again', note: target, speak: 'Race again. '+target+'.', activate: () => launchChallenge(c.id) },
