@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { CHALLENGES, startChallenge, validChallenge, resultFor, isBetter } from './js/challenges.mjs';
+import { CHALLENGES, startChallenge, validChallenge, resultFor, isBetter, medalFor, nextMedal, medalProgress } from './js/challenges.mjs';
 import { step, canChoose, effect } from './rules.mjs';
 const require=createRequire(import.meta.url), Store=require('./js/store.js');
 const paths={
@@ -24,6 +24,7 @@ test('all six fixed races have repeatable clean winning routes',()=>{
     }
     assert.ok(validChallenge({...a,race}));
     assert.deepEqual(resultFor(race),{place:1,caught:0,turns:paths[c.id].length});
+    assert.equal(medalFor(resultFor(race)),'Gold');
   }
   assert.throws(()=>startChallenge('unknown'));
   assert.equal(validChallenge({v:1,id:'town',race:{}}),false);
@@ -64,4 +65,40 @@ test('challenge saves are separate from the season, endings and other profiles',
   player.remove('challenge-run');
   assert.deepEqual(player.read('run'),{season:'original'});assert.deepEqual(player.read('best'),{home:true});
   assert.deepEqual(player.read('challenge-records'),{town:{place:1,caught:0,turns:7}});
+});
+
+test('medals are monotone under the existing personal-best ordering',()=>{
+  const ranks={null:0,Bronze:1,Silver:2,Gold:3};
+  const results=Array.from({length:6},(_,p)=>Array.from({length:4},(_,caught)=>Array.from({length:5},(_,n)=>({place:p+1,caught,turns:caught+n+1}))).flat()).flat();
+  for(const a of results)for(const b of results)if(isBetter(a,b)) assert.ok(ranks[medalFor(a)]>=ranks[medalFor(b)],JSON.stringify([a,b]));
+  assert.equal(medalFor({place:1,caught:0,turns:7}),'Gold');
+  assert.equal(medalFor({place:1,caught:2,turns:7}),'Silver');
+  for(const place of [2,3])assert.equal(medalFor({place,caught:2,turns:7}),'Bronze');
+  for(const place of [4,5,6])assert.equal(medalFor({place,caught:0,turns:7}),null);
+  for(const r of [null,{}, {place:0,caught:0,turns:7},{place:7,caught:0,turns:7},{place:1,caught:-1,turns:7},{place:1,caught:0,turns:0},{place:1,caught:3,turns:2}])assert.equal(medalFor(r),null);
+  assert.equal(nextMedal(null),'Bronze');assert.equal(nextMedal({place:3,caught:1,turns:7}),'Silver');assert.equal(nextMedal({place:1,caught:1,turns:7}),'Gold');assert.equal(nextMedal({place:1,caught:0,turns:7}),null);
+});
+test('legacy results award medals by reading alone, count only the six courses',()=>{
+  const records={town:{place:1,caught:0,turns:7},market:{place:1,caught:1,turns:8},slime:{place:3,caught:2,turns:12},mine:{place:5,caught:0,turns:12},road:{place:0,caught:0,turns:9},unknown:{place:1,caught:0,turns:1}};
+  const before=JSON.stringify(records);
+  assert.deepEqual(medalProgress(records),{earned:3,gold:1,total:6});assert.deepEqual(medalProgress(null),{earned:0,gold:0,total:6});
+  assert.equal(JSON.stringify(records),before);
+  assert.equal(isBetter({place:1,caught:0,turns:9},records.town),false);
+  assert.equal(isBetter({place:2,caught:0,turns:5},records.road),true);
+});
+
+test('Bronze and Silver are both reachable on every fixed course, without changing its seed',()=>{
+  const witnesses={
+    town:{Bronze:'floor floor floor floor drive creep creep creep drive',Silver:'floor drive creep floor floor floor floor drive'},
+    market:{Bronze:'drive creep drive drive drive drive floor floor drive',Silver:'trick floor floor trick drive floor floor floor drive floor'},
+    valley:{Bronze:'drive drive drive drive floor drive drive trick floor',Silver:'creep trick floor floor trick floor drive drive floor drive floor floor'},
+    slime:{Bronze:'drive drive drive floor drive trick creep drive',Silver:'floor drive trick floor floor trick floor floor floor drive'},
+    mine:{Bronze:'floor drive creep floor trick floor creep drive trick drive',Silver:'trick drive trick drive floor trick floor floor drive drive drive floor floor'},
+    road:{Bronze:'trick drive floor trick floor floor floor floor drive floor floor',Silver:'trick floor floor creep floor floor creep trick floor floor creep'}
+  };
+  for(const c of CHALLENGES)for(const [medal,path] of Object.entries(witnesses[c.id])){
+    let race=startChallenge(c.id).race;
+    for(const choice of path.split(' ')){assert.ok(!race.over&&canChoose(race,choice));race=step(race,choice).state;}
+    assert.equal(medalFor(resultFor(race)),medal,c.id);
+  }
 });

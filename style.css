@@ -184,3 +184,15 @@ body.contrast #game[data-screen=race] #menu button.sel b,body.contrast #game[dat
  #game[data-screen=race] #hbar i{border:1px solid CanvasText}
  #game[data-screen=race] #hbar i.on{background:Highlight}
 }
+
+/* Keep the medal ladder on existing race choices, reducing only decorative
+   trim on compact layouts so longer records fit alongside the garage scene. */
+@media (max-height:520px), (max-width:480px){
+ #game:has(#menu [data-id=town]){gap:.65vh}
+ #game:has(#menu [data-id=town]) #words{padding:.3em .6em;min-height:0}
+ #game:has(#menu [data-id=town]) #text{font-size:1em;line-height:1.25}
+ #game:has(#menu [data-id=town]) #menu{gap:5px}
+ #game:has(#menu [data-id=town]) #menu button{padding:.25em .42em .3em;min-height:0}
+ #game:has(#menu [data-id=town]) #menu button b{line-height:1.12}
+ #game:has(#menu [data-id=town]) #menu button span{line-height:1.18}
+}
